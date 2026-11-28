@@ -1,0 +1,48 @@
+# Project TODO
+
+- [x] Database schema: products, cart_items, orders, order_items tables + migration
+- [x] Seed data for 8 supplement products with Egyptian pricing
+- [x] tRPC procedures: products listing/filtering, cart management, order creation/retrieval
+- [x] Upload product images to S3 and get webdev storage URLs
+- [x] Store page (/store) with product grid, sidebar filters (brand, category, price), search, sort
+- [x] Product detail page (/products/:slug) with image, size selector, colorway, rating, add-to-cart
+- [x] Shopping cart context + cart drawer/sheet with add/remove/update quantity
+- [x] Cart item count badge on header cart icon
+- [x] Checkout flow with order summary, shipping form, order placement
+- [x] User account page (/account) with order history and profile info
+- [x] Update header navigation links to /store, wire cart icon badge, wire user icon to /account
+- [x] RTL Egyptian Arabic UI throughout all customer pages
+- [x] Rebrand storefront as SOLE Nutrition with emerald wellness palette
+- [x] Tests for tRPC procedures
+- [x] Convert all text content to Egyptian Arabic dialect
+- [x] Change currency from SAR (ر.س) to EGP (ج.م)
+- [x] Update locale formatting to Egyptian (ar-EG)
+- [x] Admin dashboard (/admin) to view and manage all orders
+- [x] Update order status (pending, confirmed, shipped, delivered, cancelled)
+- [x] Send owner notification when new order is placed
+- [x] Add dark/light mode toggle in header
+- [x] Add order tracking page for customers (/orders/:orderId) with visual timeline
+- [x] Polish mobile responsiveness across all pages
+- [x] Add empty states and loading skeletons for better UX
+- [x] Admin: Add new product via UI form (name, image, price, description, brand, category)
+- [x] Admin: Edit existing product (change price, description, image)
+- [x] Admin: Delete products with confirmation dialog
+- [x] Admin: Upload product images via file upload UI or paste URL
+- [x] Admin: Tab navigation between Products and Orders management
+- [x] Add Instapay and Vodafone Cash payment methods to checkout
+- [x] Add admin_access_logs table to schema + apply migration
+- [x] Backend: verifyAdminToken, logAdminAccess, getFailedAttemptsCount, getRecentAdminAttempts helpers in server/db.ts
+- [x] Backend: admin.verifyToken public procedure (rate limiting 5 fails/15min + logging)
+- [x] Backend: admin.getAccessLogs procedure
+- [x] Admin login gate page: secret token input before showing dashboard (stored in session)
+- [x] Update AuthGuard: require both OAuth admin role AND valid token session
+- [x] Seed default payment settings (instapay_number, vodafone_cash_number, store_name, free_shipping_threshold, shipping_fee)
+- [x] Checkout page loading/error handling for dynamic payment settings
+- [x] Final QA: verify all pages render correctly
+- [x] Vitest tests for admin verifyToken procedure
+- [x] Save checkpoint and deliver
+- [x] Convert hero, store filters, product detail, cart, checkout, footer, and admin copy to supplements
+- [x] Generate and upload a new supplement product image set
+- [x] Update live database catalog, categories, brands, prices, and store name
+- [x] Add product-specific nutrition facts and ingredients fields in admin and product details
+- [x] Add coupon/discount code management with checkout validation and usage tracking

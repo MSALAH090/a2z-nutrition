@@ -1,0 +1,16 @@
+node_modules
+.pnpm-store
+dist
+build
+.env
+.env.*
+!.env.example
+.project-config.json
+.manus
+.manus-logs
+uploads
+.git
+.gitignore
+*.log
+coverage
+.DS_Store

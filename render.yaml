@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: sole-nutrition
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_SECRET_TOKEN
+        sync: false
+      - key: OWNER_OPEN_ID
+        value: sole-admin-owner
+      - key: OWNER_NAME
+        value: صاحب المتجر
+      - key: VITE_APP_ID
+        value: sole-nutrition-eg
