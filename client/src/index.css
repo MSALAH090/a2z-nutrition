@@ -536,14 +536,14 @@
 
   /* Dead-Center Separated Backwall Depth Shadow + Real Product Cutout Seated on the Carved Shelf */
   .basalt-product-depth-shadow {
-    filter: brightness(0) blur(6px);
-    opacity: 0.58;
-    transform: translate(0%, -2.2%) scale(1.035);
+    filter: brightness(0) blur(8px);
+    opacity: 0.72;
+    transform: translate(0%, -3.2%) scale(1.06);
     pointer-events: none;
   }
 
   .basalt-product-cutout-img {
-    filter: brightness(0.94) contrast(1.06) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.9));
+    filter: brightness(0.95) contrast(1.05) drop-shadow(0 8px 10px rgba(0, 0, 0, 0.94)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
   }
 
   /* Subtle Glossy Honed-Stone Shelf Bounce Reflection Directly Beneath the Product Base */

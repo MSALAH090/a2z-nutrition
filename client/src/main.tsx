@@ -298,13 +298,14 @@ function InstantStorefrontWarmup({ children }: { children: ReactNode }) {
     ];
     warmStoreImagesInBackground(urls, { immediateCount: 14 });
 
-    // Pre-extract runtime cutouts in idle time for any custom Admin-uploaded products without a PNG cutout
-    if (runtimeExtractCandidates.length > 0) {
+    // Pre-relight top catalog cutouts in background idle time so opening the Basalt Wall shows museum-lit jars in 0ms!
+    const preRelightList = Array.from(new Set([...cutoutUrls.slice(0, 10), ...runtimeExtractCandidates.slice(0, 12)]));
+    if (preRelightList.length > 0) {
       scheduleBackgroundTask(() => {
-        for (const src of runtimeExtractCandidates.slice(0, 12)) {
+        for (const src of preRelightList.slice(0, 14)) {
           void prepareBasaltRuntimeVisual(src);
         }
-      }, 450);
+      }, 380);
     }
   }, [allProducts, homeConfig?.campaign?.enabled, homeConfig?.campaign?.heroImageUrl]);
 

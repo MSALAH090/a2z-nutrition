@@ -174,9 +174,9 @@ const PORTRAIT_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 17.5,
     widthPct: 18.8,
     heightPct: 28.0,
-    shelfInsetPct: 2.6,
-    uniformWidthPct: 89.0,
-    uniformHeightPct: 43.6,
+    shelfInsetPct: 3.4,
+    uniformWidthPct: 75.5,
+    uniformHeightPct: 41.6,
     tintRgb: "255, 206, 128",
     zoomScale: 2.75,
   },
@@ -187,9 +187,9 @@ const PORTRAIT_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 17.5,
     widthPct: 18.8,
     heightPct: 28.0,
-    shelfInsetPct: 2.6,
-    uniformWidthPct: 89.0,
-    uniformHeightPct: 43.6,
+    shelfInsetPct: 3.4,
+    uniformWidthPct: 75.5,
+    uniformHeightPct: 41.6,
     tintRgb: "212, 224, 255",
     zoomScale: 2.75,
   },
@@ -200,9 +200,9 @@ const PORTRAIT_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 48.2,
     widthPct: 18.8,
     heightPct: 25.0,
-    shelfInsetPct: 3.4,
-    uniformWidthPct: 89.0,
-    uniformHeightPct: 48.8,
+    shelfInsetPct: 4.2,
+    uniformWidthPct: 75.5,
+    uniformHeightPct: 46.6,
     tintRgb: "238, 242, 248",
     zoomScale: 3.05,
   },
@@ -213,9 +213,9 @@ const PORTRAIT_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 48.2,
     widthPct: 18.8,
     heightPct: 25.0,
-    shelfInsetPct: 3.4,
-    uniformWidthPct: 89.0,
-    uniformHeightPct: 48.8,
+    shelfInsetPct: 4.2,
+    uniformWidthPct: 75.5,
+    uniformHeightPct: 46.6,
     tintRgb: "248, 218, 154",
     zoomScale: 3.05,
   },
@@ -226,9 +226,9 @@ const PORTRAIT_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 48.2,
     widthPct: 18.8,
     heightPct: 25.0,
-    shelfInsetPct: 3.4,
-    uniformWidthPct: 89.0,
-    uniformHeightPct: 48.8,
+    shelfInsetPct: 4.2,
+    uniformWidthPct: 75.5,
+    uniformHeightPct: 46.6,
     tintRgb: "242, 186, 204",
     zoomScale: 3.05,
   },
@@ -237,8 +237,7 @@ const PORTRAIT_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
 /**
  * DESKTOP (Full-Screen Widescreen 16:9, 1376x768) — 5 equal-size niches in one grand museum row.
  * Every slot is centered strictly on its overhead spotlight axis (`16.20%, 33.10%, 50.00%, 67.10%, 84.20%`)
- * with identical shelf Y (`68.4%`) and identical uniform bottle height (`22.4%` of wall H = `172px`,
- * max width `9.6%` of wall W = `132px` -> exact `0.767` ratio) so all 5 bottles look 100% uniform!
+ * with refined architectural side breathing room (74% width) so all 5 bottles look stately & luxury-graded!
  */
 const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
   // 0: Far-Left (Warm Golden Amber, center = 16.20%)
@@ -248,9 +247,9 @@ const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 24.4,
     widthPct: 11.2,
     heightPct: 44.0,
-    shelfInsetPct: 2.6,
-    uniformWidthPct: 85.7,
-    uniformHeightPct: 50.9,
+    shelfInsetPct: 3.4,
+    uniformWidthPct: 74.0,
+    uniformHeightPct: 48.4,
     tintRgb: "255, 206, 128",
     zoomScale: 5.55,
   },
@@ -261,9 +260,9 @@ const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 24.4,
     widthPct: 11.2,
     heightPct: 44.0,
-    shelfInsetPct: 2.6,
-    uniformWidthPct: 85.7,
-    uniformHeightPct: 50.9,
+    shelfInsetPct: 3.4,
+    uniformWidthPct: 74.0,
+    uniformHeightPct: 48.4,
     tintRgb: "212, 224, 255",
     zoomScale: 5.55,
   },
@@ -274,9 +273,9 @@ const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 24.4,
     widthPct: 11.2,
     heightPct: 44.0,
-    shelfInsetPct: 2.6,
-    uniformWidthPct: 85.7,
-    uniformHeightPct: 50.9,
+    shelfInsetPct: 3.4,
+    uniformWidthPct: 74.0,
+    uniformHeightPct: 48.4,
     tintRgb: "238, 242, 248",
     zoomScale: 5.55,
   },
@@ -287,9 +286,9 @@ const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 24.4,
     widthPct: 11.2,
     heightPct: 44.0,
-    shelfInsetPct: 2.6,
-    uniformWidthPct: 85.7,
-    uniformHeightPct: 50.9,
+    shelfInsetPct: 3.4,
+    uniformWidthPct: 74.0,
+    uniformHeightPct: 48.4,
     tintRgb: "248, 218, 154",
     zoomScale: 5.55,
   },
@@ -300,9 +299,9 @@ const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 24.4,
     widthPct: 11.2,
     heightPct: 44.0,
-    shelfInsetPct: 2.6,
-    uniformWidthPct: 85.7,
-    uniformHeightPct: 50.9,
+    shelfInsetPct: 3.4,
+    uniformWidthPct: 74.0,
+    uniformHeightPct: 48.4,
     tintRgb: "242, 186, 204",
     zoomScale: 5.55,
   },
@@ -430,47 +429,49 @@ function resolveWallProductSource(product: BasaltWallProduct): {
 }
 
 /**
- * Resolves any product image into a pedestal-free transparent PNG cutout:
- * - Instant 0ms synchronous render for AI-generated/uploaded transparent PNG cutouts (`nicheImageUrl`)
- *   and all 22 built-in products (`/products-cutout/*.png`)
- * - Automatic runtime alpha trim / background extraction for newly uploaded Admin images
- * - Graceful optical feather mask fallback for external CORS-blocked opaque URLs
+ * Resolves any product image into a museum-relit, pedestal-free transparent PNG cutout
+ * color-harmonized to the exact basalt niche spotlight tint (`tintRgb`):
+ * - Frame 0: renders synchronously from cache (or direct PNG cutout immediately -> zero flicker!)
+ * - Within ~8ms: upgrades to the pixel-exact cylindrical chiaroscuro + adaptive exposure museum PNG
  */
-function useBasaltRuntimeVisual(product: BasaltWallProduct): BasaltRuntimeVisual {
+function useBasaltRuntimeVisual(
+  product: BasaltWallProduct,
+  tintRgb: string
+): BasaltRuntimeVisual {
   const resolvedSource = resolveWallProductSource(product);
   const [visual, setVisual] = useState<BasaltRuntimeVisual>(() => {
+    const syncCached = getCachedBasaltRuntimeVisual(resolvedSource.src, tintRgb);
+    if (syncCached) return syncCached;
     if (resolvedSource.isDirectTransparentCutout) {
       return { mode: "cutout", src: resolvedSource.src, aspectRatio: 0.78 };
     }
-    const syncCached = getCachedBasaltRuntimeVisual(resolvedSource.src);
-    if (syncCached) return syncCached;
     return { mode: "staged", src: resolvedSource.src, aspectRatio: 1 };
   });
 
   useEffect(() => {
     const next = resolveWallProductSource(product);
-    if (next.isDirectTransparentCutout) {
-      setVisual({ mode: "cutout", src: next.src, aspectRatio: 0.78 });
-      return;
-    }
     if (!next.src) {
       setVisual({ mode: "staged", src: "", aspectRatio: 1 });
       return;
     }
-    const syncCached = getCachedBasaltRuntimeVisual(next.src);
+    const syncCached = getCachedBasaltRuntimeVisual(next.src, tintRgb);
     if (syncCached) {
       setVisual(syncCached);
       return;
     }
     let cancelled = false;
-    setVisual({ mode: "staged", src: next.src, aspectRatio: 1 });
-    void prepareBasaltRuntimeVisual(next.src).then((resolved) => {
+    setVisual(
+      next.isDirectTransparentCutout
+        ? { mode: "cutout", src: next.src, aspectRatio: 0.78 }
+        : { mode: "staged", src: next.src, aspectRatio: 1 }
+    );
+    void prepareBasaltRuntimeVisual(next.src, tintRgb).then((resolved) => {
       if (!cancelled) setVisual(resolved);
     });
     return () => {
       cancelled = true;
     };
-  }, [product.imageUrl, product.nicheImageUrl]);
+  }, [product.imageUrl, product.nicheImageUrl, tintRgb]);
 
   return visual;
 }
@@ -501,19 +502,27 @@ const NicheProductContent = memo(function NicheProductContent({
   isCloseUp = false,
   isOos = false,
 }: NicheProductContentProps) {
-  const runtimeVisual = useBasaltRuntimeVisual(product);
+  const runtimeVisual = useBasaltRuntimeVisual(product, slot.tintRgb);
   const isWideLandscape = runtimeVisual.aspectRatio > 1.25;
 
   return (
     <div className="pointer-events-none relative h-full w-full overflow-clip">
       {runtimeVisual.mode === "cutout" ? (
         <>
-          {/* 1A) Subtle Honed Stone Shelf Mirror Reflection Directly Under the Jar Base */}
+          {/* 1A) Subtle Honed-Basalt Shelf Light Pool & Mirror Reflection Beneath the Base */}
+          <div
+            aria-hidden="true"
+            style={{
+              bottom: `${Math.max(0.4, slot.shelfInsetPct - 1.4)}%`,
+              background: `radial-gradient(ellipse 66% 100% at 50% 50%, rgba(${slot.tintRgb}, 0.24) 0%, rgba(${slot.tintRgb}, 0.06) 54%, transparent 82%)`,
+            }}
+            className="absolute left-1/2 h-[3.6%] w-[76%] -translate-x-1/2 rounded-full blur-[3px]"
+          />
           <div
             aria-hidden="true"
             style={{
               bottom: "0%",
-              height: `${Math.max(4.5, slot.shelfInsetPct + 2.8)}%`,
+              height: `${Math.max(4.8, slot.shelfInsetPct + 2.8)}%`,
             }}
             className="basalt-shelf-reflection absolute inset-x-0 flex items-start justify-center overflow-clip opacity-35"
           >
@@ -537,19 +546,24 @@ const NicheProductContent = memo(function NicheProductContent({
             </div>
           </div>
 
-          {/* 1B) Two-Tier Grounded Stone-Ledge Contact AO Shadow (Soft Pool + Crisp Base Seal) */}
+          {/* 1B) Three-Tier Architectural Contact AO Shadow (Ambient Pool + Footprint + Pitch-Black Seal) */}
           <div
             aria-hidden="true"
-            style={{ bottom: `${Math.max(0.6, slot.shelfInsetPct - 1.1)}%` }}
-            className="absolute left-1/2 h-[5.2%] w-[78%] -translate-x-1/2 rounded-full bg-black/85 blur-[5px]"
+            style={{ bottom: `${Math.max(0.5, slot.shelfInsetPct - 1.5)}%` }}
+            className="absolute left-1/2 h-[6.2%] w-[82%] -translate-x-1/2 rounded-full bg-black/80 blur-[7px]"
           />
           <div
             aria-hidden="true"
-            style={{ bottom: `${Math.max(0.8, slot.shelfInsetPct - 0.5)}%` }}
-            className="absolute left-1/2 h-[2.4%] w-[64%] -translate-x-1/2 rounded-full bg-black blur-[1.5px]"
+            style={{ bottom: `${Math.max(0.8, slot.shelfInsetPct - 0.8)}%` }}
+            className="absolute left-1/2 h-[3.4%] w-[68%] -translate-x-1/2 rounded-full bg-black/92 blur-[3px]"
+          />
+          <div
+            aria-hidden="true"
+            style={{ bottom: `${Math.max(1.0, slot.shelfInsetPct - 0.35)}%` }}
+            className="absolute left-1/2 h-[1.6%] w-[56%] -translate-x-1/2 rounded-full bg-black blur-[1px]"
           />
 
-          {/* 2) Dead-Center Separated Blurred Backwall Depth Shadow (Zero Left/Right Lean!) */}
+          {/* 2) Deep Back-Wall Cast Shadow Projected Behind the Bottle Onto Rough Carved Basalt */}
           <div
             aria-hidden="true"
             style={{ paddingBottom: `${slot.shelfInsetPct + 0.4}%` }}
@@ -575,7 +589,7 @@ const NicheProductContent = memo(function NicheProductContent({
             </div>
           </div>
 
-          {/* 3) Uniform-Height Real Store Product Seated Physically Inside the Carved Stone Hole */}
+          {/* 3) Museum-Relit Uniform-Scale Product Seated With Poised Breathing Room Inside Alcove */}
           <div
             style={{ paddingBottom: `${slot.shelfInsetPct}%` }}
             className="absolute inset-0 flex items-end justify-center"
@@ -603,12 +617,12 @@ const NicheProductContent = memo(function NicheProductContent({
             </div>
           </div>
 
-          {/* 4) Inner Recessed Alcove Side-Wall Ambient Shadow Wrapping Over Product Edges */}
+          {/* 4) Recessed Stone Side-Wall & Floor-Ledge Ambient Vignette Wrapping Over Edges */}
           <div
             aria-hidden="true"
             style={{
               background:
-                "linear-gradient(90deg, rgba(2,3,5,0.48) 0%, transparent 16%, transparent 84%, rgba(2,3,5,0.48) 100%), linear-gradient(180deg, transparent 78%, rgba(2,3,5,0.34) 97%, rgba(2,3,5,0.52) 100%)",
+                "linear-gradient(90deg, rgba(2,3,5,0.62) 0%, rgba(2,3,5,0.16) 13%, transparent 24%, transparent 76%, rgba(2,3,5,0.16) 87%, rgba(2,3,5,0.62) 100%), linear-gradient(180deg, transparent 74%, rgba(2,3,5,0.28) 92%, rgba(2,3,5,0.62) 100%)",
             }}
             className="pointer-events-none absolute inset-0"
           />
@@ -617,9 +631,9 @@ const NicheProductContent = memo(function NicheProductContent({
         /* Graceful Optical-Feather Fallback for CORS-Blocked External Opaque URLs */
         <div
           style={{ paddingBottom: `${slot.shelfInsetPct}%` }}
-          className="absolute inset-0 flex items-end justify-center px-[5%]"
+          className="absolute inset-0 flex items-end justify-center px-[8%]"
         >
-          <div className="basalt-staged-mask relative aspect-square w-[90%] max-h-[58%] overflow-clip">
+          <div className="basalt-staged-mask relative aspect-square w-[82%] max-h-[54%] overflow-clip">
             <img
               src={runtimeVisual.src}
               alt={product.name}
@@ -638,11 +652,11 @@ const NicheProductContent = memo(function NicheProductContent({
         </div>
       )}
 
-      {/* 4) Subtle Tinted Overhead Spotlight Kiss Matching This Niche's Photographed Lamp */}
+      {/* 5) Foreground Volumetric Overhead Pin-Spotlight Haze Wrapping Gently Over the Cap & Shoulders */}
       <div
         aria-hidden="true"
         style={{
-          background: `radial-gradient(ellipse 72% 40% at 50% 42%, rgba(${slot.tintRgb}, 0.22) 0%, rgba(${slot.tintRgb}, 0.06) 52%, transparent 82%)`,
+          background: `radial-gradient(ellipse 62% 48% at 50% 8%, rgba(${slot.tintRgb}, 0.24) 0%, rgba(${slot.tintRgb}, 0.08) 46%, transparent 80%), radial-gradient(ellipse 68% 32% at 50% 52%, rgba(${slot.tintRgb}, 0.14) 0%, rgba(${slot.tintRgb}, 0.03) 56%, transparent 84%)`,
           mixBlendMode: "screen",
         }}
         className="pointer-events-none absolute inset-0"

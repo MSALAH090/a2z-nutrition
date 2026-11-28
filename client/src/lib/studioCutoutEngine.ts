@@ -1415,58 +1415,196 @@ export function renderStudioComposition(
 }
 
 /**
+ * Parses an `"r, g, b"` niche spotlight tint string into numeric `[r, g, b]` channels.
+ */
+function parseRgbTint(tintRgb?: string): [number, number, number] {
+  if (!tintRgb) return [248, 224, 178];
+  const parts = tintRgb.split(",").map((s) => Number(s.trim()));
+  if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+    return [parts[0], parts[1], parts[2]];
+  }
+  return [248, 224, 178];
+}
+
+/**
+ * Applies museum-grade automatic studio relighting strictly inside opaque product pixels:
+ * - Adaptive exposure harmonization: tones down overly bright/neon white e-commerce cutouts
+ *   into physical gallery alabaster while giving dark obsidian jars crisp micro-clarity.
+ * - Rim anti-halo decontamination: eliminates bright white sticker fringes on dark basalt.
+ * - True 3D cylindrical flank chiaroscuro shading + overhead pin-spotlight crown tinted to
+ *   match the exact basalt alcove lamp + bottom stone-ledge grounding ambient occlusion.
+ */
+function applyMuseumGalleryRelighting(
+  sourceCanvas: HTMLCanvasElement,
+  tintRgb?: string,
+  maxDim = 880
+): { canvas: HTMLCanvasElement; width: number; height: number } {
+  const srcW = sourceCanvas.width;
+  const srcH = sourceCanvas.height;
+  const scale = Math.min(1, maxDim / Math.max(1, srcW, srcH));
+  const fw = Math.max(32, Math.round(srcW * scale));
+  const fh = Math.max(32, Math.round(srcH * scale));
+
+  const out = document.createElement("canvas");
+  out.width = fw;
+  out.height = fh;
+  const ctx = out.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return { canvas: sourceCanvas, width: srcW, height: srcH };
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.clearRect(0, 0, fw, fh);
+  ctx.drawImage(sourceCanvas, 0, 0, srcW, srcH, 0, 0, fw, fh);
+
+  const imgData = ctx.getImageData(0, 0, fw, fh);
+  const d = imgData.data;
+
+  // 1) Measure mean foreground luminance strictly on solid opaque product pixels
+  let lumSum = 0;
+  let lumCnt = 0;
+  const step = Math.max(1, Math.floor(Math.sqrt((fw * fh) / 4000)));
+  for (let y = 0; y < fh; y += step) {
+    const row = y * fw;
+    for (let x = 0; x < fw; x += step) {
+      const i4 = (row + x) * 4;
+      if (d[i4 + 3] > 210) {
+        lumSum += 0.299 * d[i4] + 0.587 * d[i4 + 1] + 0.114 * d[i4 + 2];
+        lumCnt++;
+      }
+    }
+  }
+  const avgLum = lumCnt > 0 ? lumSum / lumCnt : 95;
+
+  // 2) Adaptive gallery tone-mapping parameters (harmonizes bright white tubs & dark obsidian tubs)
+  const brightNorm = Math.max(0, Math.min(1, (avgLum - 122) / 96));
+  const darkNorm = Math.max(0, Math.min(1, (86 - avgLum) / 52));
+  const exposureScale =
+    brightNorm > 0
+      ? 1.0 - brightNorm * 0.21
+      : darkNorm > 0
+        ? 1.0 + darkNorm * 0.08
+        : 0.96;
+  const contrastBoost = 1.06 + brightNorm * 0.08 + darkNorm * 0.05;
+  const satScale = brightNorm > 0 ? 1.0 - brightNorm * 0.15 : 1.04;
+  const sideDarkStrength = 0.34 + brightNorm * 0.14;
+  const baseDarkStrength = 0.32 + brightNorm * 0.14;
+  const [tintR, tintG, tintB] = parseRgbTint(tintRgb);
+
+  const invWm1 = 1 / Math.max(1, fw - 1);
+  const invHm1 = 1 / Math.max(1, fh - 1);
+
+  for (let y = 0; y < fh; y++) {
+    const ny = y * invHm1; // 0 = lid top .. 1 = jar base
+    // Overhead pin-spotlight crown falloff (strongest across upper 26% cap & shoulder)
+    const topSpot = ny < 0.28 ? Math.pow(1 - ny / 0.28, 1.45) : 0;
+    // Bottom carved-stone shelf Ambient Occlusion (anchors base physically onto dark stone ledge)
+    let baseAO = 1.0;
+    if (ny > 0.78) {
+      const bt = (ny - 0.78) / 0.22;
+      const smoothBt = bt * bt * (3 - 2 * bt);
+      baseAO = 1.0 - smoothBt * baseDarkStrength;
+    }
+
+    const row = y * fw;
+    for (let x = 0; x < fw; x++) {
+      const i4 = (row + x) * 4;
+      const a = d[i4 + 3];
+      if (a < 10) {
+        d[i4 + 3] = 0;
+        continue;
+      }
+
+      let r = d[i4];
+      let g = d[i4 + 1];
+      let b = d[i4 + 2];
+
+      // Anti-halo rim decontamination: kills glowing white cutout fringes against dark rock
+      if (a < 236) {
+        const edgeLum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (edgeLum > 145) {
+          const haloAtten = 0.54 + 0.46 * (a / 236);
+          r *= haloAtten;
+          g *= haloAtten;
+          b *= haloAtten;
+        }
+        if (a < 24) {
+          d[i4 + 3] = 0;
+          continue;
+        }
+      }
+
+      // Adaptive gallery exposure + crisp editorial contrast + refined saturation
+      r *= exposureScale;
+      g *= exposureScale;
+      b *= exposureScale;
+
+      r = (r - 118) * contrastBoost + 118;
+      g = (g - 118) * contrastBoost + 118;
+      b = (b - 118) * contrastBoost + 118;
+
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = luma + (r - luma) * satScale;
+      g = luma + (g - luma) * satScale;
+      b = luma + (b - luma) * satScale;
+
+      // Cylindrical 3D chiaroscuro side-wall wrap (turns flat e-commerce photos into sculpted 3D jars!)
+      const nx = x * invWm1 * 2 - 1; // -1 .. +1
+      const edge2 = nx * nx;
+      const sideShade = 1.0 - Math.pow(edge2, 1.55) * sideDarkStrength;
+      const lightMul = sideShade * baseAO;
+      r *= lightMul;
+      g *= lightMul;
+      b *= lightMul;
+
+      // Overhead pin-spotlight crown kiss tinted with THIS niche's architectural lamp color
+      if (topSpot > 0.001) {
+        const crownFactor = topSpot * (1 - 0.52 * edge2) * (brightNorm > 0.4 ? 0.10 : 0.15);
+        r += tintR * crownFactor;
+        g += tintG * crownFactor;
+        b += tintB * crownFactor;
+      }
+
+      // Subtle vertical luxury studio softbox specular sheen at left-front curvature (nx ≈ -0.44)
+      const specDx = (nx + 0.44) * 7.2;
+      if (specDx > -3.2 && specDx < 3.2) {
+        const sheen = Math.exp(-specDx * specDx) * (1 - ny * 0.52) * (brightNorm > 0.4 ? 11 : 17);
+        r += sheen;
+        g += sheen * 0.99;
+        b += sheen * 0.96;
+      }
+
+      d[i4] = r < 0 ? 0 : r > 255 ? 255 : (r + 0.5) | 0;
+      d[i4 + 1] = g < 0 ? 0 : g > 255 ? 255 : (g + 0.5) | 0;
+      d[i4 + 2] = b < 0 ? 0 : b > 255 ? 255 : (b + 0.5) | 0;
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return { canvas: out, width: fw, height: fh };
+}
+
+/**
  * Renders the dedicated Basalt Wall product image as a PURE, TIGHTLY-CROPPED TRANSPARENT PNG
  * cutout of ONLY the bottle/product (zero stone wall, zero pedestal, zero background, zero
- * wasted bottom margin) with subtle directional top-down studio relighting (`source-atop`)
- * so the product integrates physically inside the real photographic rock wall niches.
+ * wasted bottom margin) with museum-grade gallery exposure harmonization & directional
+ * cylindrical relighting so the product integrates physically inside the carved basalt niches.
  */
 export async function renderBasaltNicheComposition(
-  cutout: ExtractedProductCutout
+  cutout: ExtractedProductCutout,
+  tintRgb?: string
 ): Promise<RenderedStudioOutput> {
-  const maxDim = 960;
-  const scale = Math.min(1, maxDim / Math.max(1, cutout.width, cutout.height));
-  const fw = Math.max(32, Math.round(cutout.width * scale));
-  const fh = Math.max(32, Math.round(cutout.height * scale));
+  const relit = applyMuseumGalleryRelighting(cutout.canvas, tintRgb, 960);
 
   // Minimal 2px anti-aliasing margin on top/sides, 0px bottom margin so the jar base sits flush on the stone ledge
   const padSide = 2;
   const padTop = 2;
   const out = document.createElement("canvas");
-  out.width = fw + padSide * 2;
-  out.height = fh + padTop;
+  out.width = relit.width + padSide * 2;
+  out.height = relit.height + padTop;
   const ctx = out.getContext("2d")!;
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.clearRect(0, 0, out.width, out.height);
-
-  // Draw crisp isolated bottle cutout onto an offscreen canvas for alpha-preserving subtle niche relighting
-  const tubCanvas = document.createElement("canvas");
-  tubCanvas.width = fw;
-  tubCanvas.height = fh;
-  const tCtx = tubCanvas.getContext("2d")!;
-  tCtx.imageSmoothingEnabled = true;
-  tCtx.imageSmoothingQuality = "high";
-  tCtx.drawImage(cutout.canvas, 0, 0, cutout.width, cutout.height, 0, 0, fw, fh);
-
-  // Subtle overhead spotlight kiss + cylindrical depth strictly INSIDE opaque bottle pixels (alpha stays 100% pure!)
-  tCtx.globalCompositeOperation = "source-atop";
-  const topKey = tCtx.createLinearGradient(0, 0, 0, fh);
-  topKey.addColorStop(0, "rgba(255, 250, 240, 0.11)");
-  topKey.addColorStop(0.22, "rgba(255, 248, 236, 0.02)");
-  topKey.addColorStop(0.84, "rgba(0, 0, 0, 0)");
-  topKey.addColorStop(1, "rgba(0, 0, 0, 0.18)");
-  tCtx.fillStyle = topKey;
-  tCtx.fillRect(0, 0, fw, fh);
-
-  const sideWrap = tCtx.createLinearGradient(0, 0, fw, 0);
-  sideWrap.addColorStop(0, "rgba(0, 0, 0, 0.14)");
-  sideWrap.addColorStop(0.14, "rgba(0, 0, 0, 0)");
-  sideWrap.addColorStop(0.86, "rgba(0, 0, 0, 0)");
-  sideWrap.addColorStop(1, "rgba(0, 0, 0, 0.16)");
-  tCtx.fillStyle = sideWrap;
-  tCtx.fillRect(0, 0, fw, fh);
-
-  ctx.drawImage(tubCanvas, padSide, padTop);
+  ctx.drawImage(relit.canvas, padSide, padTop);
 
   const pngUrl = out.toDataURL("image/png");
   return {
@@ -1529,35 +1667,46 @@ export function resolvePrebuiltProductCutoutUrl(imageUrl: string): string | null
 const runtimeBasaltVisualCache = new Map<string, Promise<BasaltRuntimeVisual>>();
 const resolvedBasaltVisualSyncCache = new Map<string, BasaltRuntimeVisual>();
 
-/** Synchronous 0ms lookup for any already-extracted basalt cutout so Frame 0 never flickers. */
-export function getCachedBasaltRuntimeVisual(imageUrl: string): BasaltRuntimeVisual | null {
+function getBasaltVisualCacheKey(imageUrl: string, tintRgb?: string): string {
+  return tintRgb ? `m2|${imageUrl}|${tintRgb}` : `m2|${imageUrl}`;
+}
+
+/** Synchronous 0ms lookup for any already-relit basalt cutout so Frame 0 never flickers. */
+export function getCachedBasaltRuntimeVisual(
+  imageUrl: string,
+  tintRgb?: string
+): BasaltRuntimeVisual | null {
   if (!imageUrl) return null;
-  const prebuilt = resolvePrebuiltProductCutoutUrl(imageUrl);
-  if (prebuilt) {
-    return { mode: "cutout", src: prebuilt, aspectRatio: 0.78 };
-  }
-  return resolvedBasaltVisualSyncCache.get(imageUrl) ?? null;
+  const exact = resolvedBasaltVisualSyncCache.get(getBasaltVisualCacheKey(imageUrl, tintRgb));
+  if (exact) return exact;
+  const neutral = resolvedBasaltVisualSyncCache.get(getBasaltVisualCacheKey(imageUrl));
+  if (neutral) return neutral;
+  return null;
 }
 
 /**
- * Inspects a product image URL once (cached in memory) and automatically extracts a crisp
- * transparent cutout whenever the photo is a prebuilt catalog product, a PNG/WebP cutout,
- * has a bright/white backdrop, or has a flat uniform solid backdrop. Complex dark-studio CGI
- * renders cleanly return `mode: "staged"` with their natural aspect ratio so the Basalt Niche
- * smoothly integrates them onto the stone shelf without ever eroding matte-black containers.
+ * Inspects ANY product image (prebuilt PNG, Admin-uploaded PNG cutout, white-backdrop JPG,
+ * or solid-backdrop photo) once (cached in memory), trims empty margin, extracts a crisp
+ * transparent cutout when needed, and applies real-time Museum Gallery Relighting matched to
+ * the exact basalt niche spotlight tint so EVERY jar (white, neon, gold, or black) looks
+ * physically photographed inside the carved volcanic basalt alcove.
  */
-export function prepareBasaltRuntimeVisual(imageUrl: string): Promise<BasaltRuntimeVisual> {
-  const prebuilt = resolvePrebuiltProductCutoutUrl(imageUrl);
-  if (prebuilt) {
-    return Promise.resolve({ mode: "cutout", src: prebuilt, aspectRatio: 0.78 });
-  }
-
-  const fallback: BasaltRuntimeVisual = { mode: "staged", src: imageUrl, aspectRatio: 1 };
-  if (!imageUrl || typeof window === "undefined") {
+export function prepareBasaltRuntimeVisual(
+  imageUrl: string,
+  tintRgb?: string
+): Promise<BasaltRuntimeVisual> {
+  const effectiveSrc = resolvePrebuiltProductCutoutUrl(imageUrl) || imageUrl;
+  const fallback: BasaltRuntimeVisual = {
+    mode: effectiveSrc.toLowerCase().endsWith(".png") || effectiveSrc.toLowerCase().endsWith(".webp") ? "cutout" : "staged",
+    src: effectiveSrc,
+    aspectRatio: effectiveSrc === imageUrl ? 1 : 0.78,
+  };
+  if (!effectiveSrc || typeof window === "undefined") {
     return Promise.resolve(fallback);
   }
 
-  const cached = runtimeBasaltVisualCache.get(imageUrl);
+  const cacheKey = getBasaltVisualCacheKey(imageUrl, tintRgb);
+  const cached = runtimeBasaltVisualCache.get(cacheKey);
   if (cached) return cached;
 
   const task = (async (): Promise<BasaltRuntimeVisual> => {
@@ -1567,7 +1716,7 @@ export function prepareBasaltRuntimeVisual(imageUrl: string): Promise<BasaltRunt
         el.crossOrigin = "anonymous";
         el.onload = () => resolve(el);
         el.onerror = () => resolve(null);
-        el.src = imageUrl;
+        el.src = effectiveSrc;
       });
       if (!img) return fallback;
 
@@ -1575,7 +1724,7 @@ export function prepareBasaltRuntimeVisual(imageUrl: string): Promise<BasaltRunt
       const natH = img.naturalHeight || 900;
       const natRatio = natW / Math.max(1, natH);
 
-      const maxDim = 640;
+      const maxDim = 820;
       const scale = Math.min(1, maxDim / Math.max(natW, natH));
       const w = Math.max(64, Math.round(natW * scale));
       const h = Math.max(64, Math.round(natH * scale));
@@ -1584,7 +1733,9 @@ export function prepareBasaltRuntimeVisual(imageUrl: string): Promise<BasaltRunt
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return { mode: "staged", src: imageUrl, aspectRatio: natRatio };
+      if (!ctx) return { ...fallback, aspectRatio: natRatio };
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.drawImage(img, 0, 0, w, h);
 
       // Guard against CORS-tainted canvas
@@ -1592,17 +1743,18 @@ export function prepareBasaltRuntimeVisual(imageUrl: string): Promise<BasaltRunt
       try {
         pixels = ctx.getImageData(0, 0, w, h).data;
       } catch {
-        return { mode: "staged", src: imageUrl, aspectRatio: natRatio };
+        return { ...fallback, aspectRatio: natRatio };
       }
 
-      // 1) Already transparent PNG/WebP -> 100% lossless trim to tight silhouette (<4ms!)
+      // 1) Already transparent PNG/WebP -> tight trim + Museum Gallery Relighting (~5ms!)
       if (detectAlreadyTransparentCanvas(canvas)) {
         const trimmed = extractProductCutout(canvas, undefined, true);
         if (trimmed) {
+          const relit = applyMuseumGalleryRelighting(trimmed.canvas, tintRgb, 820);
           return {
             mode: "cutout",
-            src: trimmed.canvas.toDataURL("image/png"),
-            aspectRatio: trimmed.width / Math.max(1, trimmed.height),
+            src: relit.canvas.toDataURL("image/png"),
+            aspectRatio: relit.width / Math.max(1, relit.height),
           };
         }
       }
@@ -1673,24 +1825,25 @@ export function prepareBasaltRuntimeVisual(imageUrl: string): Promise<BasaltRunt
             const areaFrac = (extracted.width * extracted.height) / Math.max(1, w * h);
             const fillRatio = checked > 0 ? opaque / checked : 0;
             if (areaFrac >= 0.12 && areaFrac <= 0.94 && fillRatio >= 0.34) {
+              const relit = applyMuseumGalleryRelighting(extracted.canvas, tintRgb, 820);
               return {
                 mode: "cutout",
-                src: extracted.canvas.toDataURL("image/png"),
-                aspectRatio: extracted.width / Math.max(1, extracted.height),
+                src: relit.canvas.toDataURL("image/png"),
+                aspectRatio: relit.width / Math.max(1, relit.height),
               };
             }
           }
         }
       }
 
-      return { mode: "staged", src: imageUrl, aspectRatio: natRatio };
+      return { mode: "staged", src: effectiveSrc, aspectRatio: natRatio };
     } catch {
       return fallback;
     }
   })();
 
   // Keep memory cache bounded cleanly and populate synchronous Frame-0 lookup cache on resolve
-  if (runtimeBasaltVisualCache.size > 80) {
+  if (runtimeBasaltVisualCache.size > 110) {
     const oldest = runtimeBasaltVisualCache.keys().next().value;
     if (oldest) {
       runtimeBasaltVisualCache.delete(oldest);
@@ -1698,10 +1851,10 @@ export function prepareBasaltRuntimeVisual(imageUrl: string): Promise<BasaltRunt
     }
   }
   const tracked = task.then((resolved) => {
-    resolvedBasaltVisualSyncCache.set(imageUrl, resolved);
+    resolvedBasaltVisualSyncCache.set(cacheKey, resolved);
     return resolved;
   });
-  runtimeBasaltVisualCache.set(imageUrl, tracked);
+  runtimeBasaltVisualCache.set(cacheKey, tracked);
   return tracked;
 }
 
