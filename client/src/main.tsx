@@ -87,11 +87,11 @@ const trpcClient = trpc.createClient({
 });
 
 const BANNER_URLS = [
-  "/banners/banner-protein.jpg?v=2",
-  "/banners/banner-preworkout.jpg?v=2",
-  "/banners/banner-creatine.jpg?v=2",
-  "/banners/banner-recovery.jpg?v=2",
-  "/banners/banner-vitamins.jpg?v=2",
+  "/banners/banner-protein.jpg?v=3",
+  "/banners/banner-preworkout.jpg?v=3",
+  "/banners/banner-creatine.jpg?v=3",
+  "/banners/banner-recovery.jpg?v=3",
+  "/banners/banner-vitamins.jpg?v=3",
   "/banners/banner-gear.jpg?v=2",
 ];
 

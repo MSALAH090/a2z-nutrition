@@ -1,6 +1,6 @@
-const STATIC_CACHE = "sole-static-v7";
-const IMAGE_CACHE = "sole-images-v7";
-const RUNTIME_CACHE = "sole-runtime-v7";
+const STATIC_CACHE = "sole-static-v8";
+const IMAGE_CACHE = "sole-images-v8";
+const RUNTIME_CACHE = "sole-runtime-v8";
 const ACTIVE_CACHES = [STATIC_CACHE, IMAGE_CACHE, RUNTIME_CACHE];
 
 const PRECACHE_VISUALS = [
@@ -8,11 +8,11 @@ const PRECACHE_VISUALS = [
   "/textures/hero-stage-desktop.jpg",
   "/textures/basalt-empty-wall.jpg",
   "/textures/basalt-empty-wall-desktop.jpg",
-  "/banners/banner-protein.jpg?v=2",
-  "/banners/banner-preworkout.jpg?v=2",
-  "/banners/banner-creatine.jpg?v=2",
-  "/banners/banner-recovery.jpg?v=2",
-  "/banners/banner-vitamins.jpg?v=2",
+  "/banners/banner-protein.jpg?v=3",
+  "/banners/banner-preworkout.jpg?v=3",
+  "/banners/banner-creatine.jpg?v=3",
+  "/banners/banner-recovery.jpg?v=3",
+  "/banners/banner-vitamins.jpg?v=3",
   "/banners/banner-gear.jpg?v=2",
 ];
 
