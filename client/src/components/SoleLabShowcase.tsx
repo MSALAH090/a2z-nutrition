@@ -25,7 +25,7 @@ const LAB_BANNERS: LabCategoryBanner[] = [
     subtitleAr: "أنقى تركيبات الواي أيزوليت والضخامة العضلية",
     telemetryTag: "25G ISOLATE • ULTRA PURE",
     categories: ["بروتين"],
-    imageUrl: "/banners/banner-protein.jpg",
+    imageUrl: "/banners/banner-protein.jpg?v=2",
     accentColor: "#f5cd58",
     accentGlow: "rgba(245, 205, 88, 0.55)",
   },
@@ -37,7 +37,7 @@ const LAB_BANNERS: LabCategoryBanner[] = [
     subtitleAr: "تركيز ذهني حاد، ضخ دم فائق، وأداء متفجر",
     telemetryTag: "HIGH VOLTAGE • PUMP MATRIX",
     categories: ["بري وورك أوت وسيترولين", "حوارق دهون وطاقة"],
-    imageUrl: "/banners/banner-preworkout.jpg",
+    imageUrl: "/banners/banner-preworkout.jpg?v=2",
     accentColor: "#ff5c4d",
     accentGlow: "rgba(255, 92, 77, 0.55)",
   },
@@ -49,7 +49,7 @@ const LAB_BANNERS: LabCategoryBanner[] = [
     subtitleAr: "قوة انفجارية قصوى ورفع للأوزان بتركيبات ميكرونايزد",
     telemetryTag: "5G MICRONIZED • MAX ATP",
     categories: ["كرياتين"],
-    imageUrl: "/banners/banner-creatine.jpg",
+    imageUrl: "/banners/banner-creatine.jpg?v=2",
     accentColor: "#38bdf8",
     accentGlow: "rgba(56, 189, 248, 0.55)",
   },
@@ -61,7 +61,7 @@ const LAB_BANNERS: LabCategoryBanner[] = [
     subtitleAr: "استشفاء عضلي سريع وترطيب متواصل طوال التمرين",
     telemetryTag: "BCAA + EAA • BIO RECOVERY",
     categories: ["أحماض أمينية واستشفاء"],
-    imageUrl: "/banners/banner-recovery.jpg",
+    imageUrl: "/banners/banner-recovery.jpg?v=2",
     accentColor: "#34d399",
     accentGlow: "rgba(52, 211, 153, 0.52)",
   },
@@ -73,7 +73,7 @@ const LAB_BANNERS: LabCategoryBanner[] = [
     subtitleAr: "دعم المناعة، النوم العميق، وصحة المفاصل يومياً",
     telemetryTag: "DAILY LONGEVITY • D3 + K2",
     categories: ["فيتامينات", "صحة وعافية"],
-    imageUrl: "/banners/banner-vitamins.jpg",
+    imageUrl: "/banners/banner-vitamins.jpg?v=2",
     accentColor: "#fbbf24",
     accentGlow: "rgba(251, 191, 36, 0.55)",
   },
@@ -85,7 +85,7 @@ const LAB_BANNERS: LabCategoryBanner[] = [
     subtitleAr: "أحزمة جلد طبيعي، سترابس، وشيكرات بتصميم فاخر",
     telemetryTag: "10MM LEATHER • ARMOURY",
     categories: ["إكسسوارات الجيم"],
-    imageUrl: "/banners/banner-gear.jpg",
+    imageUrl: "/banners/banner-gear.jpg?v=2",
     accentColor: "#e8c05a",
     accentGlow: "rgba(232, 192, 90, 0.55)",
   },
@@ -154,16 +154,16 @@ export function SoleLabShowcase({ products }: SoleLabShowcaseProps) {
                     loading={bannerIdx < 2 ? "eager" : "lazy"}
                     fetchPriority={bannerIdx === 0 ? "high" : undefined}
                     decoding="async"
-                    className="sole-lab-banner-art h-full w-full object-cover object-center"
+                    className="sole-lab-banner-art h-full w-full object-cover object-[center_24%]"
                   />
 
-                  {/* Cinematic Obsidian Vignette + Bottom Contrast Scrim */}
+                  {/* Cinematic Obsidian Vignette + Seamless Bottom Contrast Scrim */}
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0"
                     style={{
                       background:
-                        "linear-gradient(180deg, rgba(5,6,9,0.48) 0%, rgba(5,6,9,0.08) 32%, rgba(5,6,9,0.28) 58%, rgba(5,6,9,0.88) 88%, rgba(5,6,9,0.96) 100%)",
+                        "linear-gradient(180deg, rgba(5,6,9,0.42) 0%, rgba(5,6,9,0.04) 26%, rgba(5,6,9,0.16) 54%, rgba(5,6,9,0.82) 78%, rgba(5,6,9,0.97) 100%)",
                     }}
                   />
 
