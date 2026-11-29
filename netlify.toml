@@ -64,6 +64,11 @@
   status = 200
 
 [[redirects]]
+  from = "/manus-storage/*"
+  to = "/.netlify/functions/api/manus-storage/:splat"
+  status = 200
+
+[[redirects]]
   from = "/healthz"
   to = "/.netlify/functions/api/healthz"
   status = 200
