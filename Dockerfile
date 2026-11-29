@@ -5,7 +5,7 @@ RUN corepack enable
 
 FROM base AS build
 WORKDIR /app
-ENV VITE_APP_ID="sole-nutrition-eg"
+ENV VITE_APP_ID="a2z-nutrition-eg"
 COPY package.json pnpm-lock.yaml ./
 COPY patches ./patches
 RUN pnpm install --frozen-lockfile
@@ -16,7 +16,7 @@ FROM base AS production
 WORKDIR /app
 ENV NODE_ENV="production"
 ENV PORT="8080"
-ENV VITE_APP_ID="sole-nutrition-eg"
+ENV VITE_APP_ID="a2z-nutrition-eg"
 
 COPY --from=build /app/package.json ./
 COPY --from=build /app/pnpm-lock.yaml ./
