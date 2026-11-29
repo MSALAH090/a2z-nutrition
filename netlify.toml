@@ -4,7 +4,7 @@
 
 [build.environment]
   NODE_VERSION = "22"
-  VITE_APP_ID = "sole-nutrition-eg"
+  VITE_APP_ID = "a2z-nutrition-eg"
 
 [functions]
   directory = "netlify/functions"
@@ -57,6 +57,21 @@
   for = "/textures/*"
   [headers.values]
     Cache-Control = "public, max-age=2592000"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/healthz"
+  to = "/.netlify/functions/api/healthz"
+  status = 200
+
+[[redirects]]
+  from = "/sitemap.xml"
+  to = "/.netlify/functions/api/sitemap.xml"
+  status = 200
 
 [[redirects]]
   from = "/*"
