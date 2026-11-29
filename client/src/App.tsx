@@ -71,18 +71,18 @@ function AppShell() {
 
   if (isAdminRoute) {
     return (
-      <div className="h-dvh overflow-y-auto overscroll-y-contain md:h-auto md:overflow-visible">
+      <div className="min-h-dvh w-full bg-background">
         <Router />
       </div>
     );
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-background md:block md:h-auto md:min-h-dvh md:overflow-visible">
+    <div className="min-h-dvh w-full bg-background">
       <div
         ref={scrollRef}
         id="mobile-scroll-root"
-        className="flex-1 overflow-y-auto overscroll-y-contain pb-24 md:overflow-visible md:pb-0"
+        className="w-full pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] md:pb-0"
       >
         <Router />
       </div>

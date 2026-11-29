@@ -1106,7 +1106,7 @@ export function CategoryBasaltWall({
     <div
       style={cssVars}
       className={cn(
-        "basalt-photo-viewport fixed inset-0 z-[55] flex h-dvh w-full flex-col text-[#f5f3ef]",
+        "basalt-photo-viewport fixed inset-0 z-[55] flex h-full w-full flex-col text-[#f5f3ef]",
         isDesktopWall ? "overflow-clip" : "overflow-y-auto overflow-x-clip"
       )}
     >

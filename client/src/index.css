@@ -174,19 +174,26 @@
     color: inherit;
   }
 
-  @media (max-width: 767px) {
-
-    html,
-    body {
-      height: 100%;
-      overflow: hidden;
-      overscroll-behavior: none;
-    }
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    min-height: 100lvh;
+    width: 100%;
+    overflow-x: clip;
   }
 
-  #mobile-scroll-root {
-    -webkit-overflow-scrolling: touch;
+  html {
+    background-color: var(--background);
     scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  @media (max-width: 767px) {
+    html,
+    body {
+      overscroll-behavior-x: none;
+      overscroll-behavior-y: none;
+    }
   }
 
   button:not(:disabled),

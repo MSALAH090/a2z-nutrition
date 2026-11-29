@@ -175,7 +175,7 @@ export function MobileBottomNav() {
         aria-label="التنقل السريع"
         className="pointer-events-none fixed inset-x-0 bottom-0 z-40 select-none md:hidden"
         style={{
-          paddingBottom: "max(0.65rem, env(safe-area-inset-bottom, 0px))",
+          paddingBottom: "max(0.5rem, env(safe-area-inset-bottom, 0px))",
           paddingLeft: "max(0.75rem, env(safe-area-inset-left, 0px))",
           paddingRight: "max(0.75rem, env(safe-area-inset-right, 0px))",
         }}
@@ -183,7 +183,7 @@ export function MobileBottomNav() {
         {/* Subtle bottom atmospheric feather so content glides cleanly under the floating pill */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-background/85 via-background/35 to-transparent"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-background/85 via-background/35 to-transparent"
         />
 
         {/* Featherweight Floating Glass-Obsidian Luxury Capsule */}
