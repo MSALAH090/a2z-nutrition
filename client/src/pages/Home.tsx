@@ -32,7 +32,7 @@ const ACCESSORIES_CATEGORY = "إكسسوارات الجيم";
 
 export default function Home() {
   usePageSeo({
-    title: "SOLE Nutrition — بوتيك المكملات الغذائية الفاخرة في مصر",
+    title: "A2Z — بوتيك المكملات الغذائية الفاخرة في مصر",
     description:
       "مكملات غذائية أصلية 100% ومعدات جيم فاخرة مع شحن سريع لجميع محافظات مصر.",
   });
@@ -482,7 +482,12 @@ export default function Home() {
         <div className="mx-auto max-w-7xl space-y-6 md:space-y-12 px-4 pt-5 md:px-8 md:pt-10">
 
           {/* 3. Full-Bleed Dark Obsidian Category Showcase */}
-          {showCategories && <SoleLabShowcase products={allProducts} />}
+          {showCategories && (
+            <SoleLabShowcase
+              products={allProducts}
+              bannerOverrides={homeConfig?.categoryBannerOverrides}
+            />
+          )}
 
           {/* 4. Elite Best Sellers Grid */}
           {showBestSellers && visibleBestSellers.length > 0 && (

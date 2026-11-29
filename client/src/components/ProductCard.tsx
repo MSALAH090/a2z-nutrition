@@ -7,6 +7,8 @@ import { useCart } from "@/contexts/CartContext";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { decodeImageImmediately } from "@/lib/instantNavigation";
 import { formatPackWithFlavor, pickFirstInStockFlavor } from "@shared/packPricing";
+import { LuxuryStudioImage } from "@/components/LuxuryStudioImage";
+import { resolveStorefrontTransparentCutoutUrl } from "@/lib/studioCutoutEngine";
 
 export type ProductCardItem = {
   id: number;
@@ -103,7 +105,8 @@ export const ProductCard = memo(function ProductCard({
   };
 
   const handleWarmProduct = () => {
-    decodeImageImmediately(product.imageUrl);
+    const cutout = resolveStorefrontTransparentCutoutUrl(product.imageUrl, product.nicheImageUrl);
+    decodeImageImmediately(cutout || product.imageUrl);
     const full = utils.products.all.getData()?.find((p) => p.id === product.id);
     if (full && !utils.products.bySlug.getData({ slug: product.slug })) {
       utils.products.bySlug.setData({ slug: product.slug }, full);
@@ -155,36 +158,28 @@ export const ProductCard = memo(function ProductCard({
           </button>
         </div>
 
-        {/* Product Image Studio Stage */}
-        <div className="relative mb-3 aspect-square w-full overflow-hidden rounded-xl border border-primary/18 bg-[#090b0f]">
-          <img
-            src={product.imageUrl}
+        {/* Product Image 2K Luxury Obsidian Studio Stage */}
+        <div className="relative mb-3 aspect-square w-full overflow-hidden rounded-xl border border-primary/20 bg-[#050609] shadow-[inset_0_1px_0_rgba(255,244,214,0.08)]">
+          <LuxuryStudioImage
+            imageUrl={product.imageUrl}
+            nicheImageUrl={product.nicheImageUrl}
             alt={product.name}
-            width={450}
-            height={450}
-            loading={eager ? "eager" : "lazy"}
-            decoding="async"
-            className={cn(
-              "h-full w-full object-cover transition-transform duration-200 group-hover:scale-105",
-              isOutOfStock && "opacity-55 grayscale-[35%]"
-            )}
+            eager={eager}
+            isOutOfStock={isOutOfStock}
+            variant="card"
           />
           {isOutOfStock && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/45">
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/45">
               <span className="rounded-full border border-destructive/60 bg-black/85 px-3.5 py-1 text-xs font-extrabold text-red-400 shadow-lg">
                 نفذت الكمية
               </span>
             </div>
           )}
           {isLowStock && (
-            <span className="absolute bottom-2 right-2 rounded-full border border-amber-500/50 bg-black/80 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+            <span className="absolute bottom-2 right-2 z-20 rounded-full border border-amber-500/50 bg-black/80 px-2 py-0.5 text-[10px] font-bold text-amber-400">
               آخر {stock} عبوات
             </span>
           )}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/45 to-transparent"
-          />
         </div>
 
         {/* Rating + Brand */}

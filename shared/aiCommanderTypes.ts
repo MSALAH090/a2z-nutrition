@@ -48,6 +48,8 @@ export type HomeLayoutConfig = {
   bundleDiscountPct?: number;
   /** Optional seasonal/promotional homepage campaign design */
   campaign?: HomeCampaignConfig | null;
+  /** Optional custom AI-generated banner image URLs per SoleLabShowcase category id (protein, preworkout, creatine, vitamins, gear) */
+  categoryBannerOverrides?: Record<string, string>;
 };
 
 export function isCampaignCurrentlyActive(
@@ -120,6 +122,33 @@ export function computeActiveBundleDiscount(
   };
 }
 
+export type AiOrderStatus =
+  | "pending"
+  | "awaiting_payment"
+  | "confirmed"
+  | "shipped"
+  | "delivered"
+  | "cancelled"
+  | "returned";
+
+export type AiCategoryBannerId = "protein" | "preworkout" | "creatine" | "vitamins" | "gear";
+
+export type AiDesignAspectRatio = "4:5" | "16:9" | "1:1" | "9:16";
+
+export interface AiGeneratedImagePayload {
+  dataUrl: string;
+  base64: string;
+  mimeType: string;
+  ext: "png" | "jpg" | "webp";
+  engine: string;
+  interactionId?: string | null;
+  aspectRatio: AiDesignAspectRatio;
+  mode: "generate" | "edit";
+  prompt: string;
+  productIds?: number[];
+  note?: string;
+}
+
 export type AiCommanderAction =
   | {
       type: "update_product_prices";
@@ -129,6 +158,45 @@ export type AiCommanderAction =
         newPrice: number;
         newCompareAtPrice: number | null;
       }>;
+    }
+  | {
+      type: "create_product";
+      name: string;
+      brand: string;
+      category: string;
+      slug?: string;
+      description: string;
+      price: number;
+      compareAtPrice?: number | null;
+      costPrice?: number;
+      stock?: number;
+      imageUrl?: string;
+      colorway?: string;
+      nutritionFacts?: string;
+      ingredients?: string;
+      isBestSeller?: boolean;
+      isNew?: boolean;
+    }
+  | {
+      type: "update_product_details";
+      items: Array<{
+        productId: number;
+        name?: string;
+        brand?: string;
+        category?: string;
+        description?: string;
+        colorway?: string;
+        nutritionFacts?: string;
+        ingredients?: string;
+        imageUrl?: string;
+        nicheImageUrl?: string | null;
+        allowPackDiscount?: boolean;
+      }>;
+    }
+  | {
+      type: "delete_product";
+      productId: number;
+      reason?: string;
     }
   | {
       type: "configure_bundle";
@@ -179,7 +247,82 @@ export type AiCommanderAction =
   | {
       type: "update_order_status";
       orderId: number;
-      newStatus: "pending" | "awaiting_payment" | "confirmed" | "shipped" | "delivered" | "cancelled" | "returned";
+      newStatus: AiOrderStatus;
+    }
+  | {
+      type: "bulk_update_order_status";
+      orderIds: number[];
+      newStatus: AiOrderStatus;
+      reason?: string;
+    }
+  | {
+      type: "update_order_details";
+      orderId: number;
+      shippingName?: string;
+      shippingPhone?: string;
+      shippingCity?: string;
+      shippingAddress?: string;
+      shippingNotes?: string | null;
+    }
+  | {
+      type: "create_manual_order";
+      customerName: string;
+      customerPhone: string;
+      city: string;
+      address: string;
+      notes?: string;
+      paymentMethod?: "cod" | "instapay" | "vodafone_cash";
+      status?: "pending" | "awaiting_payment" | "confirmed" | "shipped" | "delivered";
+      customDiscount?: number;
+      shippingCost?: number;
+      items: Array<{
+        productId: number;
+        quantity: number;
+        size?: string;
+      }>;
+    }
+  | {
+      type: "moderate_reviews";
+      items: Array<{
+        reviewId: number;
+        action: "approve" | "hide" | "delete";
+      }>;
+    }
+  | {
+      type: "update_customer_crm";
+      phone: string;
+      customerName?: string;
+      isVip?: boolean;
+      isBlocked?: boolean;
+      notes?: string;
+    }
+  | {
+      type: "create_supplier";
+      name: string;
+      phone?: string;
+      email?: string;
+      notes?: string;
+    }
+  | {
+      type: "record_supplier_payment";
+      supplierId: number;
+      amount: number;
+      note?: string;
+    }
+  | {
+      type: "create_purchase_invoice";
+      supplierId?: number | null;
+      invoiceNumber?: string;
+      invoiceDate?: string;
+      paidAmount?: number;
+      notes?: string;
+      items: Array<{
+        productId: number;
+        quantity: number;
+        unitCost: number;
+        batchNumber?: string;
+        expiryDate?: string;
+      }>;
     }
   | {
       type: "add_expense";
@@ -187,6 +330,15 @@ export type AiCommanderAction =
       amount: number;
       date: string;
       category?: string;
+    }
+  | {
+      type: "delete_expense";
+      expenseId: string;
+      title?: string;
+    }
+  | {
+      type: "update_opening_capital";
+      openingCapital: number;
     }
   | {
       type: "update_home_campaign";
@@ -202,11 +354,29 @@ export type AiCommanderAction =
       campaign?: HomeCampaignConfig | null;
     }
   | {
+      type: "update_category_banners";
+      overrides: Partial<Record<AiCategoryBannerId, string | null>>;
+    }
+  | {
       type: "update_store_settings";
       freeShippingThreshold?: number;
       shippingFee?: number;
       shippingFeeDelta?: number;
       shippingFeeUpper?: number;
+      storeName?: string;
+      whatsappNumber?: string;
+      supportEmail?: string;
+      instapayNumber?: string;
+      vodafoneCashNumber?: string;
+      socialInstagram?: string;
+      socialFacebook?: string;
+      socialTiktok?: string;
+      socialYoutube?: string;
+      socialTelegram?: string;
+    }
+  | {
+      type: "send_telegram_alert";
+      message: string;
     };
 
 export interface AiCommanderDiffRow {
@@ -255,6 +425,7 @@ export interface AiCommanderChatResponse {
   kpis?: AiCommanderKpi[];
   reportTable?: AiCommanderReportTable | null;
   proposal?: AiCommanderProposal | null;
+  generatedImage?: AiGeneratedImagePayload | null;
   modelUsed?: string;
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import {
   Maximize2,
   RefreshCw,
@@ -7,6 +7,12 @@ import {
   Sparkles,
   Check,
   Wand2,
+  Pencil,
+  Undo2,
+  Download,
+  Image as ImageIcon,
+  AlertTriangle,
+  Plus,
 } from "lucide-react";
 import type { HomeCampaignConfig } from "@shared/aiCommanderTypes";
 import {
@@ -23,20 +29,19 @@ type ReadyPosterPayload =
   | RenderedCampaignPoster
   | { dataUrl: string; base64?: string; mimeType?: string; ext?: string };
 
-interface CachedPosterEntry {
+interface PosterHistoryEntry {
   poster: ReadyPosterPayload;
-  source: "gemini" | "studio";
+  source: "gemini" | "studio" | "custom";
   engineLabel: string;
+  interactionId?: string | null;
 }
 
-// Memoize initial campaign poster per signature so reopening doesn't burn extra calls,
-// while clicking "ابتكار تصميم جديد" or "طبّق الفكرة" ALWAYS bypasses cache with a fresh seed!
-const aiPosterCache = new Map<string, CachedPosterEntry>();
+const aiPosterCache = new Map<string, PosterHistoryEntry>();
 
 interface CampaignPosterPreviewProps {
   campaign: HomeCampaignConfig;
   products: PosterProductSource[];
-  /** Called whenever a fresh poster image (AI-generated, AI-art-directed, or uploaded) is ready */
+  /** Called whenever a fresh poster image (AI-generated, AI-edited, or uploaded) is ready */
   onPosterReady?: (poster: ReadyPosterPayload) => void;
   replaceHero360?: boolean;
   onToggleReplaceHero360?: (val: boolean) => void;
@@ -50,6 +55,13 @@ const QUICK_CREATIVE_CHIPS = [
   { label: "👑 علبة واحدة مينيمال", prompt: "تصميم مينيمال أسود خالص وإطار ذهبي ملكي وعلبة واحدة كبيرة في المنتصف" },
 ];
 
+const QUICK_EDIT_CHIPS = [
+  { label: "🗑️ شيل العلبة اليمين", prompt: "شيل العلبة اللي على اليمين من الصورة ونضّف الخلفية مكانها تماماً" },
+  { label: "🗑️ شيل العلبة الشمال", prompt: "شيل العلبة اللي على الشمال من الصورة ونضّف الخلفية مكانها تماماً" },
+  { label: "⚡ غيّر الإضاءة لبرق أزرق", prompt: "غيّر الإضاءة والخلفية إلى برق أزرق كهربائي سينمائي مع الحفاظ على المنتجات" },
+  { label: "🧹 امسح الكلام من الصورة", prompt: "امسح أي نصوص أو شارات موجودة في الصورة وخلي المنتجات والخلفية فقط" },
+];
+
 export function CampaignPosterPreview({
   campaign,
   products,
@@ -60,6 +72,9 @@ export function CampaignPosterPreview({
 }: CampaignPosterPreviewProps) {
   const generateAiMutation = trpc.admin.aiGenerateCampaignPoster.useMutation();
   const [posterUrl, setPosterUrl] = useState<string | null>(campaign.heroImageUrl || null);
+  const [currentPosterPayload, setCurrentPosterPayload] = useState<ReadyPosterPayload | null>(null);
+  const [currentInteractionId, setCurrentInteractionId] = useState<string | null>(null);
+  const [history, setHistory] = useState<PosterHistoryEntry[]>([]);
   const [rendering, setRendering] = useState(false);
   const [statusLabel, setStatusLabel] = useState("الذكاء الاصطناعي يبتكر تصميم الحملة...");
   const [engineSource, setEngineSource] = useState<"gemini" | "studio" | "custom" | null>(
@@ -68,29 +83,40 @@ export function CampaignPosterPreview({
   const [engineLabel, setEngineLabel] = useState<string>(
     campaign.heroImageUrl ? "صورة محفوظة" : ""
   );
+  const [pixelWarning, setPixelWarning] = useState<string | null>(null);
+  const [promptMode, setPromptMode] = useState<"generate" | "edit">("generate");
   const [creativeDirection, setCreativeDirection] = useState("");
+  const [styleRef, setStyleRef] = useState<{ dataUrl: string; base64: string; mimeType: string } | null>(null);
+  const [showAddProductMenu, setShowAddProductMenu] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [customUploaded, setCustomUploaded] = useState(false);
 
+  const defaultSelectedIds = useMemo(() => {
+    const byId = new Map(products.map((p) => [p.id, p]));
+    if (Array.isArray(campaign.featuredProductIds) && campaign.featuredProductIds.length > 0) {
+      const matched = campaign.featuredProductIds.filter((id) => byId.has(id)).slice(0, 3);
+      if (matched.length > 0) return matched;
+    }
+    return products.slice(0, 3).map((p) => p.id);
+  }, [campaign.featuredProductIds, products]);
+
+  const [selectedIds, setSelectedIds] = useState<number[]>(defaultSelectedIds);
+
+  useEffect(() => {
+    setSelectedIds(defaultSelectedIds);
+  }, [defaultSelectedIds]);
+
+  const selectedProducts = useMemo(() => {
+    const byId = new Map(products.map((p) => [p.id, p]));
+    return selectedIds.map((id) => byId.get(id)).filter((p): p is PosterProductSource => Boolean(p));
+  }, [products, selectedIds]);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const styleRefInputRef = useRef<HTMLInputElement>(null);
   const onPosterReadyRef = useRef(onPosterReady);
   onPosterReadyRef.current = onPosterReady;
   const variationSeedRef = useRef(0);
   const requestSeqRef = useRef(0);
-
-  const selectTargetProducts = (): PosterProductSource[] => {
-    const byId = new Map(products.map((p) => [p.id, p]));
-    let selected: PosterProductSource[] = [];
-    if (Array.isArray(campaign.featuredProductIds) && campaign.featuredProductIds.length > 0) {
-      selected = campaign.featuredProductIds
-        .map((id) => byId.get(id))
-        .filter((p): p is PosterProductSource => Boolean(p));
-    }
-    if (selected.length === 0) {
-      selected = products.slice(0, 3);
-    }
-    return selected.slice(0, 3);
-  };
 
   const posterSignature = JSON.stringify({
     theme: campaign.theme,
@@ -98,27 +124,39 @@ export function CampaignPosterPreview({
     highlight: campaign.heroHighlight,
     disc: campaign.discountBadge,
     code: campaign.promoCouponCode,
-    ids: campaign.featuredProductIds,
+    ids: selectedIds,
     prodCount: products.length,
   });
+
+  const applyEntry = (entry: PosterHistoryEntry, pushHistory = true) => {
+    setPosterUrl(entry.poster.dataUrl);
+    setCurrentPosterPayload(entry.poster);
+    setEngineSource(entry.source);
+    setEngineLabel(entry.engineLabel);
+    setCurrentInteractionId(entry.interactionId ?? null);
+    onPosterReadyRef.current?.(entry.poster);
+    if (pushHistory) {
+      setHistory((prev) => [...prev.slice(-7), entry]);
+    }
+  };
 
   const runGeneration = async (opts?: {
     forceFresh?: boolean;
     extraDirection?: string;
     notifyUser?: boolean;
+    modeOverride?: "generate" | "edit";
+    overrideSelectedProducts?: PosterProductSource[];
   }) => {
     const seq = ++requestSeqRef.current;
-    const selected = selectTargetProducts();
+    const activeMode = opts?.modeOverride ?? promptMode;
+    const selected = opts?.overrideSelectedProducts ?? selectedProducts;
     const userDirection = (opts?.extraDirection ?? creativeDirection).trim();
     const cacheKey = `${posterSignature}|${userDirection}`;
 
-    if (!opts?.forceFresh) {
+    if (activeMode === "generate" && !opts?.forceFresh && !styleRef) {
       const cached = aiPosterCache.get(cacheKey);
       if (cached) {
-        setPosterUrl(cached.poster.dataUrl);
-        setEngineSource(cached.source);
-        setEngineLabel(cached.engineLabel);
-        onPosterReadyRef.current?.(cached.poster);
+        applyEntry(cached, false);
         return;
       }
     }
@@ -126,13 +164,24 @@ export function CampaignPosterPreview({
     const seed = opts?.forceFresh ? ++variationSeedRef.current : variationSeedRef.current;
 
     setRendering(true);
+    setPixelWarning(null);
     setStatusLabel(
-      userDirection
-        ? "✨ الذكاء الاصطناعي ينفذ فكرتك الإبداعية الآن..."
-        : "✨ الذكاء الاصطناعي يبتكر تصميماً جديداً بالكامل..."
+      activeMode === "edit"
+        ? "✏️ الذكاء الاصطناعي ينفذ التعديل المطلوب على الصورة..."
+        : userDirection
+          ? "✨ الذكاء الاصطناعي يبتكر التصميم حسب وصفك الآن..."
+          : "✨ الذكاء الاصطناعي يبتكر تصميماً جديداً بالكامل..."
     );
 
     try {
+      const sourceImg =
+        activeMode === "edit" && currentPosterPayload?.base64
+          ? {
+              base64: currentPosterPayload.base64,
+              mimeType: currentPosterPayload.mimeType || "image/jpeg",
+            }
+          : null;
+
       const aiRes = await generateAiMutation.mutateAsync({
         theme: campaign.theme,
         headline: campaign.heroHeadline || undefined,
@@ -143,6 +192,14 @@ export function CampaignPosterPreview({
         productIds: selected.map((p) => p.id),
         productNames: selected.map((p) => p.name),
         variationSeed: seed,
+        editMode: activeMode,
+        aspectRatio: "4:5",
+        sourceImage: sourceImg,
+        styleReference:
+          activeMode === "generate" && styleRef
+            ? { base64: styleRef.base64, mimeType: styleRef.mimeType }
+            : null,
+        previousInteractionId: activeMode === "edit" ? currentInteractionId : null,
       });
 
       if (seq !== requestSeqRef.current) return;
@@ -154,25 +211,39 @@ export function CampaignPosterPreview({
           mimeType: aiRes.mimeType,
           ext: aiRes.ext,
         };
-        const niceEngine = aiRes.engine.includes("nano-banana")
-          ? "Gemini Nano Banana 2.1"
-          : aiRes.engine;
-        aiPosterCache.set(cacheKey, {
+        const entry: PosterHistoryEntry = {
           poster: ready,
           source: "gemini",
-          engineLabel: niceEngine,
-        });
-        setPosterUrl(ready.dataUrl);
-        setEngineSource("gemini");
-        setEngineLabel(niceEngine);
-        onPosterReadyRef.current?.(ready);
+          engineLabel: aiRes.engine,
+          interactionId: aiRes.interactionId ?? null,
+        };
+        if (activeMode === "generate") {
+          aiPosterCache.set(cacheKey, entry);
+        }
+        applyEntry(entry, true);
         if (opts?.notifyUser) {
-          toast.success("تم ابتكار تصميم جديد بالذكاء الاصطناعي بنجاح ✨");
+          toast.success(
+            activeMode === "edit"
+              ? `تم تعديل الصورة بنجاح عبر ${aiRes.engine} ✏️`
+              : `تم ابتكار التصميم بنجاح عبر ${aiRes.engine} ✨`
+          );
         }
         return;
       }
 
+      // If user explicitly asked for pixel-level editing and cloud pixel engines were unavailable:
+      if (activeMode === "edit" && !aiRes.generated) {
+        setPixelWarning(aiRes.reason);
+        toast.warning(
+          "تعديل عناصر داخل الصورة مباشرة يحتاج رصيد صور سحابي (أو يمكنك إزالة/تبديل أي علبة من أزرار المنتجات بالأعلى فوراً!)"
+        );
+        return;
+      }
+
       if (aiRes.generated && aiRes.mode === "blueprint") {
+        if (aiRes.pixelWarning) {
+          setPixelWarning(aiRes.pixelWarning);
+        }
         setStatusLabel(`✨ جاري رسم تصميم «${aiRes.blueprint.conceptNameAr}» بمنتجاتك...`);
         const rendered = await renderCampaignHeroPoster(campaign, selected, {
           blueprint: aiRes.blueprint,
@@ -180,38 +251,35 @@ export function CampaignPosterPreview({
           variationSeed: seed,
         });
         if (seq !== requestSeqRef.current) return;
-        const label = `Gemini AI • ${aiRes.blueprint.conceptNameAr}`;
-        aiPosterCache.set(cacheKey, {
+        const entry: PosterHistoryEntry = {
           poster: rendered,
           source: "gemini",
-          engineLabel: label,
-        });
-        setPosterUrl(rendered.dataUrl);
-        setEngineSource("gemini");
-        setEngineLabel(label);
-        onPosterReadyRef.current?.(rendered);
+          engineLabel: `Gemini AI • ${aiRes.blueprint.conceptNameAr}`,
+        };
+        aiPosterCache.set(cacheKey, entry);
+        applyEntry(entry, true);
         if (opts?.notifyUser) {
           toast.success(`تم ابتكار تصميم جديد: ${aiRes.blueprint.conceptNameAr} ✨`);
         }
         return;
       }
 
-      // Local smart Arabic creative interpreter fallback (still obeys user prompt + cycles 8 distinct designs!)
+      if (!aiRes.generated && aiRes.reason) {
+        setPixelWarning(aiRes.reason);
+      }
+
       const rendered = await renderCampaignHeroPoster(campaign, selected, {
         creativeDirection: userDirection,
         variationSeed: seed,
       });
       if (seq !== requestSeqRef.current) return;
-      const label = `استوديو SOLE • ${rendered.conceptNameAr}`;
-      aiPosterCache.set(cacheKey, {
+      const entry: PosterHistoryEntry = {
         poster: rendered,
         source: "studio",
-        engineLabel: label,
-      });
-      setPosterUrl(rendered.dataUrl);
-      setEngineSource("studio");
-      setEngineLabel(label);
-      onPosterReadyRef.current?.(rendered);
+        engineLabel: `استوديو SOLE • ${rendered.conceptNameAr}`,
+      };
+      aiPosterCache.set(cacheKey, entry);
+      applyEntry(entry, true);
       if (opts?.notifyUser) {
         toast.success(`تم ابتكار تصميم جديد: ${rendered.conceptNameAr} ✨`);
       }
@@ -223,19 +291,13 @@ export function CampaignPosterPreview({
           variationSeed: seed,
         });
         if (seq !== requestSeqRef.current) return;
-        const label = `استوديو SOLE • ${rendered.conceptNameAr}`;
-        aiPosterCache.set(cacheKey, {
+        const entry: PosterHistoryEntry = {
           poster: rendered,
           source: "studio",
-          engineLabel: label,
-        });
-        setPosterUrl(rendered.dataUrl);
-        setEngineSource("studio");
-        setEngineLabel(label);
-        onPosterReadyRef.current?.(rendered);
-        if (opts?.notifyUser) {
-          toast.success(`تم ابتكار تصميم جديد: ${rendered.conceptNameAr} ✨`);
-        }
+          engineLabel: `استوديو SOLE • ${rendered.conceptNameAr}`,
+        };
+        aiPosterCache.set(cacheKey, entry);
+        applyEntry(entry, true);
       } catch {
         // Ignore silent fallback failure
       }
@@ -249,14 +311,16 @@ export function CampaignPosterPreview({
   useEffect(() => {
     if (customUploaded) return;
     if (campaign.heroImageUrl && !campaign.heroImageUrl.startsWith("data:")) {
-      setPosterUrl(campaign.heroImageUrl);
-      setEngineSource("custom");
-      setEngineLabel("تصميم منشور حالياً");
-      onPosterReadyRef.current?.({ dataUrl: campaign.heroImageUrl });
+      const entry: PosterHistoryEntry = {
+        poster: { dataUrl: campaign.heroImageUrl },
+        source: "custom",
+        engineLabel: "تصميم منشور حالياً",
+      };
+      applyEntry(entry, false);
       return;
     }
 
-    void runGeneration({ forceFresh: false });
+    void runGeneration({ forceFresh: false, modeOverride: "generate" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [posterSignature, customUploaded]);
 
@@ -270,13 +334,83 @@ export function CampaignPosterPreview({
       const base64 = dataUrl.split(",")[1] || "";
       const ext = file.type.includes("png") ? "png" : file.type.includes("webp") ? "webp" : "jpg";
       setCustomUploaded(true);
-      setPosterUrl(dataUrl);
-      setEngineSource("custom");
-      setEngineLabel("صورة مخصصة");
-      onPosterReadyRef.current?.({ dataUrl, base64, mimeType: file.type, ext });
+      applyEntry(
+        {
+          poster: { dataUrl, base64, mimeType: file.type, ext },
+          source: "custom",
+          engineLabel: "صورة مخصصة (جاهزة للتعديل ✏️)",
+        },
+        true
+      );
+      setPromptMode("edit");
     };
     reader.readAsDataURL(file);
   };
+
+  const handleStyleRefFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !file.type.startsWith("image/")) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      const base64 = dataUrl.split(",")[1] || "";
+      setStyleRef({ dataUrl, base64, mimeType: file.type || "image/jpeg" });
+      setPromptMode("generate");
+      toast.success("تم إرفاق صورة مرجعية للستايل — اضغط «طبّق الوصف» لعمل تصميم زيها ✨");
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const removeProductFromPoster = (id: number) => {
+    const nextIds = selectedIds.filter((x) => x !== id);
+    setSelectedIds(nextIds);
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const nextProds = nextIds.map((pid) => byId.get(pid)).filter((p): p is PosterProductSource => Boolean(p));
+    setCustomUploaded(false);
+    void runGeneration({
+      forceFresh: true,
+      modeOverride: "generate",
+      overrideSelectedProducts: nextProds,
+      notifyUser: true,
+    });
+  };
+
+  const addProductToPoster = (id: number) => {
+    if (selectedIds.includes(id)) return;
+    const nextIds = [...selectedIds, id].slice(0, 3);
+    setSelectedIds(nextIds);
+    setShowAddProductMenu(false);
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const nextProds = nextIds.map((pid) => byId.get(pid)).filter((p): p is PosterProductSource => Boolean(p));
+    setCustomUploaded(false);
+    void runGeneration({
+      forceFresh: true,
+      modeOverride: "generate",
+      overrideSelectedProducts: nextProds,
+      notifyUser: true,
+    });
+  };
+
+  const handleUndo = () => {
+    if (history.length < 2) return;
+    const prev = history[history.length - 2];
+    setHistory((h) => h.slice(0, -1));
+    applyEntry(prev, false);
+    toast.info("تم التراجع للنسخة السابقة ↩");
+  };
+
+  const handleDownload = () => {
+    if (!posterUrl) return;
+    const a = document.createElement("a");
+    a.href = posterUrl;
+    a.download = `sole-campaign-${campaign.theme}-${Date.now()}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  const availableToAdd = products.filter((p) => !selectedIds.includes(p.id));
 
   return (
     <div className="rounded-2xl border border-primary/30 bg-black/45 p-3.5 space-y-3">
@@ -284,7 +418,7 @@ export function CampaignPosterPreview({
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11.5px] font-extrabold text-primary">
             <Sparkles className="size-3.5" />
-            تصميم العرض بالذكاء الاصطناعي (مكان العلبة 360° في الرئيسية)
+            استوديو بوستر العرض بـ AI (ابتكار + تعديل حقيقي)
           </span>
           {engineSource && !rendering && (
             <span
@@ -303,7 +437,7 @@ export function CampaignPosterPreview({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <input
             ref={fileInputRef}
             type="file"
@@ -311,6 +445,48 @@ export function CampaignPosterPreview({
             className="hidden"
             onChange={handleCustomFile}
           />
+          <input
+            ref={styleRefInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleStyleRefFile}
+          />
+          {history.length > 1 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={rendering}
+              onClick={handleUndo}
+              className="h-7 px-2 text-[10.5px] text-amber-300 hover:bg-amber-500/15"
+            >
+              <Undo2 className="ml-1 size-3" />
+              تراجع
+            </Button>
+          )}
+          {posterUrl && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={handleDownload}
+              className="h-7 px-2 text-[10.5px] text-muted-foreground hover:text-primary"
+            >
+              <Download className="ml-1 size-3" />
+              تحميل
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => styleRefInputRef.current?.click()}
+            className="h-7 px-2 text-[10.5px] text-muted-foreground hover:text-primary"
+          >
+            <ImageIcon className="ml-1 size-3" />
+            صورة مرجعية
+          </Button>
           <Button
             type="button"
             size="sm"
@@ -319,7 +495,7 @@ export function CampaignPosterPreview({
             className="h-7 px-2 text-[10.5px] text-muted-foreground hover:text-primary"
           >
             <Upload className="ml-1 size-3" />
-            رفع صورة بديلة
+            رفع صورة
           </Button>
           <Button
             type="button"
@@ -328,15 +504,69 @@ export function CampaignPosterPreview({
             disabled={rendering}
             onClick={() => {
               setCustomUploaded(false);
-              void runGeneration({ forceFresh: true, notifyUser: true });
+              setPromptMode("generate");
+              void runGeneration({ forceFresh: true, modeOverride: "generate", notifyUser: true });
             }}
             className="h-7 rounded-lg border-primary/35 bg-primary/10 px-2.5 text-[10.5px] font-bold text-primary hover:bg-primary/20"
           >
             <Wand2 className={cn("ml-1 size-3", rendering && "animate-pulse")} />
-            {rendering ? "جاري الابتكار..." : "ابتكار تصميم جديد بـ AI"}
+            {rendering ? "جاري التنفيذ..." : "ابتكار جديد بـ AI"}
           </Button>
         </div>
       </div>
+
+      {/* Interactive Product Bottles Bar (Instant 1-Click Remove/Add Any Bottle!) */}
+      {products.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-2">
+          <span className="text-[10.5px] font-bold text-muted-foreground ml-1">
+            العلب في البوستر:
+          </span>
+          {selectedProducts.map((p) => (
+            <span
+              key={p.id}
+              className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-primary/12 px-2 py-0.5 text-[10px] font-bold text-primary"
+            >
+              <span className="max-w-[120px] truncate">{p.name}</span>
+              <button
+                type="button"
+                disabled={rendering}
+                onClick={() => removeProductFromPoster(p.id)}
+                title={`شيل ${p.name} من الصورة`}
+                className="rounded-full p-0.5 hover:bg-destructive/30 hover:text-destructive"
+              >
+                <X className="size-2.5" />
+              </button>
+            </span>
+          ))}
+          {selectedIds.length < 3 && availableToAdd.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                disabled={rendering}
+                onClick={() => setShowAddProductMenu((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-primary/40 px-2 py-0.5 text-[10px] font-bold text-primary hover:bg-primary/15"
+              >
+                <Plus className="size-2.5" />
+                إضافة علبة
+              </button>
+              {showAddProductMenu && (
+                <div className="absolute right-0 top-7 z-30 w-56 max-h-48 overflow-y-auto rounded-xl border border-primary/35 bg-card p-1.5 shadow-xl">
+                  {availableToAdd.slice(0, 15).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => addProductToPoster(p.id)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-right text-[11px] hover:bg-primary/15"
+                    >
+                      <span className="truncate">{p.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Actual AI-Generated Campaign Artwork (4:5 portrait matching Home.tsx aspect-[4/5]) */}
       <div className="flex flex-col sm:flex-row gap-3.5 items-center">
@@ -368,9 +598,6 @@ export function CampaignPosterPreview({
                 <RefreshCw className="size-5 animate-spin text-primary" />
               </div>
               <p className="text-[11px] font-bold text-primary leading-snug">{statusLabel}</p>
-              <p className="text-[9.5px] text-white/70 leading-relaxed">
-                يُصمّم بوستر فاخر بمنتجاتك الحقيقية والكلام وكود الخصم داخل الصورة
-              </p>
             </div>
           ) : posterUrl ? (
             <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/75 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-sm">
@@ -381,11 +608,49 @@ export function CampaignPosterPreview({
         </button>
 
         <div className="flex-1 space-y-2.5 text-right min-w-0 w-full">
-          <p className="text-xs font-bold text-foreground">
-            اوصف التصميم اللي في خيالك أو اضغط «ابتكار تصميم جديد بـ AI» وهيبني لك فكرة جديدة تماماً بمنتجاتك!
-          </p>
+          {/* Create vs Edit Mode Toggle */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPromptMode("generate")}
+              className={cn(
+                "rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition-all",
+                promptMode === "generate"
+                  ? "border-primary bg-primary/20 text-primary"
+                  : "border-white/15 text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Sparkles className="inline ml-1 size-3" />
+              ابتكار تصميم جديد
+            </button>
+            <button
+              type="button"
+              onClick={() => setPromptMode("edit")}
+              className={cn(
+                "rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition-all",
+                promptMode === "edit"
+                  ? "border-emerald-400 bg-emerald-500/20 text-emerald-300"
+                  : "border-white/15 text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Pencil className="inline ml-1 size-3" />
+              تعديل الصورة الحالية (شيل علبة / عدّل عنصر)
+            </button>
+          </div>
 
-          {/* Creative Direction Prompt Input */}
+          {styleRef && promptMode === "generate" && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-primary/35 bg-primary/10 px-2.5 py-1.5 text-[10.5px]">
+              <div className="flex items-center gap-2 min-w-0">
+                <img src={styleRef.dataUrl} alt="" className="size-7 rounded object-cover" />
+                <span className="font-bold text-primary truncate">سيتم التصميم بنفس ستايل الصورة المرجعية ✨</span>
+              </div>
+              <button type="button" onClick={() => setStyleRef(null)} className="text-muted-foreground hover:text-destructive">
+                <X className="size-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Prompt / Edit Instruction Input */}
           <div className="flex items-center gap-1.5">
             <input
               type="text"
@@ -398,27 +663,36 @@ export function CampaignPosterPreview({
                   void runGeneration({ forceFresh: true, notifyUser: true });
                 }
               }}
-              placeholder="اوصف التصميم (مثال: خلفية صخر أسود ونار ذهبية، أو أزرق وبرق، أو علبة واحدة ملكي)..."
+              placeholder={
+                promptMode === "edit"
+                  ? "اكتب التعديل على الصورة (مثال: شيل العلبة اليمين، غيّر الإضاءة لأزرق، امسح النص)..."
+                  : "اوصف التصميم اللي في بالك (مثال: صخر أسود ونار ذهبية، أو برق أزرق 8K)..."
+              }
               disabled={rendering}
               className="h-9 flex-1 rounded-lg border border-primary/30 bg-background/85 px-3 text-[11.5px] text-foreground placeholder:text-muted-foreground/75 outline-none focus:border-primary"
             />
             <Button
               type="button"
               size="sm"
-              disabled={rendering}
+              disabled={rendering || (promptMode === "edit" && !creativeDirection.trim())}
               onClick={() => {
                 setCustomUploaded(false);
                 void runGeneration({ forceFresh: true, notifyUser: true });
               }}
-              className="h-9 rounded-lg bg-primary/20 border border-primary/45 px-3 text-[11px] font-extrabold text-primary hover:bg-primary/30"
+              className={cn(
+                "h-9 rounded-lg px-3 text-[11px] font-extrabold",
+                promptMode === "edit"
+                  ? "bg-emerald-600 text-white hover:bg-emerald-500"
+                  : "bg-primary/20 border border-primary/45 text-primary hover:bg-primary/30"
+              )}
             >
-              طبّق الوصف ✨
+              {promptMode === "edit" ? "عدّل الآن ✏️" : "طبّق الوصف ✨"}
             </Button>
           </div>
 
-          {/* 1-Tap Creative Style Presets */}
+          {/* 1-Tap Chips */}
           <div className="flex flex-wrap gap-1.5">
-            {QUICK_CREATIVE_CHIPS.map((chip) => (
+            {(promptMode === "edit" ? QUICK_EDIT_CHIPS : QUICK_CREATIVE_CHIPS).map((chip) => (
               <button
                 key={chip.label}
                 type="button"
@@ -439,6 +713,13 @@ export function CampaignPosterPreview({
             ))}
           </div>
 
+          {pixelWarning && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] text-amber-200 flex items-start gap-1.5 leading-snug">
+              <AlertTriangle className="size-3.5 shrink-0 mt-0.5 text-amber-400" />
+              <span>{pixelWarning}</span>
+            </div>
+          )}
+
           {onToggleReplaceHero360 && (
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 px-3 py-1.5 text-[11px] font-bold text-primary">
               <input
@@ -454,7 +735,7 @@ export function CampaignPosterPreview({
         </div>
       </div>
 
-      {/* Full-Screen Zoom Lightbox to Inspect Artwork Pixel-by-Pixel Before Approving */}
+      {/* Full-Screen Zoom Lightbox */}
       {zoomOpen && posterUrl && (
         <div
           role="dialog"

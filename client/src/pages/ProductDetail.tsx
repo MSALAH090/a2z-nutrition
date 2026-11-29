@@ -16,6 +16,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { CartSheet } from "@/components/CartSheet";
 import { ProductCard, formatEgp } from "@/components/ProductCard";
+import { LuxuryStudioImage } from "@/components/LuxuryStudioImage";
 import { ProductReviewsSection } from "@/components/ProductReviewsSection";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
@@ -129,8 +130,8 @@ export default function ProductDetail() {
 
   usePageSeo({
     title: product
-      ? `${product.name} (${formatEgp(product.price)}) — SOLE Nutrition`
-      : "تفاصيل المنتج — SOLE Nutrition",
+      ? `${product.name} (${formatEgp(product.price)}) — A2Z`
+      : "تفاصيل المنتج — A2Z",
     description: product?.description,
     image: product?.imageUrl,
     type: "product",
@@ -235,14 +236,25 @@ export default function ProductDetail() {
             {/* Luxury Product Gallery Stage */}
             <div className="relative">
               <div className="luxury-hero-card overflow-hidden rounded-[1.75rem] p-3">
-                <div className="relative aspect-square overflow-hidden rounded-2xl bg-[#0c0e12]">
-                  <img
-                    src={galleryList[activeImageIdx] || product.imageUrl}
-                    alt={product.name}
-                    fetchPriority="high"
-                    decoding="async"
-                    className="h-full w-full object-cover transition-opacity duration-200"
-                  />
+                <div className="relative aspect-square overflow-hidden rounded-2xl bg-[#050609]">
+                  {activeImageIdx === 0 ? (
+                    <LuxuryStudioImage
+                      imageUrl={product.imageUrl}
+                      nicheImageUrl={product.nicheImageUrl}
+                      alt={product.name}
+                      eager
+                      isOutOfStock={isOutOfStock}
+                      variant="hero"
+                    />
+                  ) : (
+                    <img
+                      src={galleryList[activeImageIdx] || product.imageUrl}
+                      alt={product.name}
+                      fetchPriority="high"
+                      decoding="async"
+                      className="h-full w-full object-cover transition-opacity duration-200"
+                    />
+                  )}
                 </div>
                 <div className="mt-3 h-1 w-full rounded-full bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
 

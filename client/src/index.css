@@ -589,7 +589,33 @@
     -webkit-backdrop-filter: blur(22px);
   }
 
+  @keyframes hero-tub-levitate {
+    0%, 100% {
+      transform: translate3d(0, 0, 0);
+    }
+    50% {
+      transform: translate3d(0, -5px, 0);
+    }
+  }
+
+  @keyframes hero-ring-spin {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
   @media (prefers-reduced-motion: no-preference) {
+    .hero-tub-levitate {
+      animation: hero-tub-levitate 4.2s ease-in-out infinite;
+    }
+
+    .hero-ring-spin {
+      animation: hero-ring-spin 18s linear infinite;
+    }
+
     .basalt-product-cutout-img,
     .basalt-product-depth-shadow {
       transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), filter 380ms ease;
@@ -669,5 +695,33 @@
       padding-right: 2rem;
       max-width: 1280px;
     }
+  }
+
+  /* Bespoke Luxury A2Z Metallic Display Wordmark */
+  .a2z-wordmark {
+    font-family: "Cinzel", "Syne", "Cormorant Garamond", serif;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+  }
+
+  .a2z-letter {
+    background: linear-gradient(180deg, #fff8dc 0%, #f5d471 45%, #c8921f 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 2px 10px rgba(242, 202, 80, 0.28));
+  }
+
+  .a2z-num {
+    font-family: "Syne", "Cinzel", sans-serif;
+    font-weight: 800;
+    font-size: 1.12em;
+    background: linear-gradient(135deg, #ffffff 0%, #ffe899 35%, #f2ca50 70%, #b88014 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    transform: translateY(-0.02em) skewX(-6deg);
+    display: inline-block;
+    filter: drop-shadow(0 0 12px rgba(242, 202, 80, 0.5));
   }
 }

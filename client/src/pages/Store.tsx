@@ -248,7 +248,7 @@ export default function Store() {
   const activeCategoryTitle =
     selectedCategories.length === 1 ? selectedCategories[0] : "المتجر الكامل";
   usePageSeo({
-    title: `${activeCategoryTitle} — SOLE Nutrition`,
+    title: `${activeCategoryTitle} — A2Z`,
     description:
       "تصفح جميع المكملات الغذائية الأصلية وإكسسوارات الجيم في مصر مع شحن سريع لجميع المحافظات.",
   });

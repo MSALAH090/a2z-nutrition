@@ -110,7 +110,7 @@ export default function Checkout() {
   });
   const liveProductsById = new Map(liveProducts.map((p) => [p.id, p]));
 
-  const storeName = paymentInfo?.storeName || "SOLE Nutrition";
+  const storeName = paymentInfo?.storeName || "A2Z";
   const instapayNumber = (paymentInfo?.instapayNumber || "").trim();
   const vodafoneCashNumber = (paymentInfo?.vodafoneCashNumber || "").trim();
   const availablePaymentMethods = paymentMethods.filter((method) => {

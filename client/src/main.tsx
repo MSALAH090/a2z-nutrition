@@ -87,10 +87,9 @@ const trpcClient = trpc.createClient({
 });
 
 const BANNER_URLS = [
-  "/banners/banner-protein.jpg?v=4",
-  "/banners/banner-preworkout.jpg?v=4",
-  "/banners/banner-creatine.jpg?v=4",
-  "/banners/banner-recovery.jpg?v=4",
+  "/banners/banner-protein.jpg?v=6",
+  "/banners/banner-preworkout.jpg?v=6",
+  "/banners/banner-creatine.jpg?v=6",
   "/banners/banner-vitamins.jpg?v=4",
   "/banners/banner-gear.jpg?v=2",
 ];
@@ -155,7 +154,7 @@ function InstantStorefrontWarmup({ children }: { children: ReactNode }) {
     if (hero?.imageUrl) {
       try {
         localStorage.setItem("sole:hero-preload-v1", hero.imageUrl);
-      } catch {}
+      } catch { }
       void prewarmHeroProduct360({
         imageUrl: hero.imageUrl,
         galleryImages: hero.galleryImages,
@@ -285,8 +284,9 @@ function InstantStorefrontWarmup({ children }: { children: ReactNode }) {
       ? homeConfig.campaign.heroImageUrl || null
       : null;
 
-    // Priority order: AI hero stage backdrop + active campaign poster + matching basalt wall + first category banners + ALL cutouts + product cards
+    // Priority order: AI hero guardian + stage backdrop + active campaign poster + matching basalt wall + first category banners + ALL cutouts + product cards
     const urls = [
+      "/textures/hero-levitation-guardian.jpg?v=2",
       primaryHeroStage,
       ...(activeCampaignImg ? [activeCampaignImg] : []),
       primaryWall,
@@ -315,7 +315,7 @@ function InstantStorefrontWarmup({ children }: { children: ReactNode }) {
 // Register Service Worker in production for instant disk-cached assets & offline resilience
 if (typeof window !== "undefined" && import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register("/sw.js").catch(() => { });
   });
 }
 

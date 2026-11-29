@@ -588,9 +588,9 @@ export async function redesignProductPhoto(params: {
 }): Promise<{ data: string; mimeType: string; engine: "gemini" | "forge" }> {
   const styleBackdrop: Record<StudioStyle, string> = {
     obsidian_gold:
-      "Place this exact product upright and centered on a wet reflective obsidian-black studio surface under a dramatic volumetric champagne-gold overhead spotlight against a deep obsidian backdrop (#0b0d12) with subtle golden bokeh.",
+      "Place this exact product upright, large, and centered (filling ~76% of frame height) on a dark honed wet-obsidian reflective studio table with a soft blurred mirror reflection and deep physical contact shadow, against a seamless architectural dark charcoal-obsidian cyclorama backdrop (#050609 to #1b1f29) lit by a feathered overhead luxury softbox dome, subtle warm champagne-gold backlight glow, and crisp micro-contrast Fresnel rim lighting (no harsh polygon light beams, no cluttered bokeh, no cartoon pedestal).",
     marble_pedestal:
-      "Place this exact product upright and centered on a luxury sculptural Calacatta marble circular plinth with delicate gold veins and brushed gold trim ring against a cinematic dark obsidian studio backdrop (#0b0d12) with dramatic rim lighting.",
+      "Place this exact product upright, large, and centered on a sleek, low-profile architectural monolithic dark honed-basalt / Nero-Marquina stone gallery slab with whisper-subtle mineral veining and a hairline brushed-champagne bevel edge, soft reflection on the stone top, deep contact AO shadow, and feathered overhead medium-format softbox lighting against a deep obsidian cyclorama (#050609).",
     pure_black:
       "Isolate and center this exact product upright against a 100% pure solid pitch-black (#000000) background with zero props, zero text, zero bokeh, zero reflections, and crisp clean edges.",
     clean_cutout:
@@ -598,12 +598,12 @@ export async function redesignProductPhoto(params: {
   };
 
   const prompt = [
-    "EXACT PRODUCT PRESERVATION & CINEMATIC STUDIO PHOTOGRAPHY:",
-    "Keep the EXACT physical product from the reference photo 100% faithful: preserve every single letter, word, logo, label color, cap shape, and proportion verbatim.",
+    "2K MEDIUM-FORMAT COMMERCIAL STUDIO PHOTOGRAPHY (HASSELBLAD 85MM F/2.8):",
+    "Keep the EXACT physical product from the reference photo 100% faithful: preserve every single letter, word, logo, label color, cap shape, and proportion verbatim with tack-sharp 2K micro-clarity.",
     params.productHint ? `Product: ${params.productHint}.` : "",
     "Remove all hands, desks, walls, shelves, and clutter completely.",
     styleBackdrop[params.style],
-    "Output a sharp 1:1 square cinematic commercial hero studio photograph with balanced clean margins.",
+    "Output a tack-sharp 2K (2048x2048) 1:1 square luxury commercial hero studio photograph with balanced clean margins.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -634,7 +634,7 @@ export async function redesignProductPhoto(params: {
             response_format: {
               type: "image",
               aspect_ratio: "1:1",
-              image_size: "1K",
+              image_size: "2K",
             },
           },
           10_000

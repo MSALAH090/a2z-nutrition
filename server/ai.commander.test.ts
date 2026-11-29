@@ -1,10 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   compileAiProposal,
   signApprovalToken,
   verifyApprovalToken,
   type StoreSnapshotProduct,
 } from "./_core/adminAiCommander";
+import {
+  generateOrEditAiImage,
+  resetAiImageDesignerCache,
+} from "./_core/aiImageDesigner";
+import { ENV } from "./_core/env";
 import { parseHomeLayoutConfig } from "./db";
 import {
   buildSeasonalCampaignPreset,
@@ -336,5 +341,257 @@ describe("SOLE AI Commander — Approval Gate, Margin Guardrail & Campaigns", ()
     });
     expect(resetProp).not.toBeNull();
     expect(resetProp!.diffRows[0]?.after).toContain("SOLE");
+  });
+
+  it("compiles expanded executive permissions (products, bulk orders, reviews, CRM, suppliers, banners, settings, telegram) safely", () => {
+    const productsById = makeSampleProducts();
+    const homeConfig = parseHomeLayoutConfig(null);
+
+    const prop = compileAiProposal({
+      title: "خطة عمليات شاملة",
+      summary: "اختبار جميع الصلاحيات الموسعة",
+      rawActions: [
+        {
+          type: "create_product",
+          name: "Nitro-Tech Ripped 1.8kg",
+          brand: "MuscleTech",
+          category: "بروتين",
+          description: "واي بروتين معزول مع تركيبة تنشيف عالية النقاء.",
+          price: 3600,
+          costPrice: 2700,
+          stock: 12,
+        },
+        {
+          type: "update_product_details",
+          items: [{ productId: 1, description: "كرياتين ميكرونايزد فائق النقاء للأداء القصوى." }],
+        },
+        {
+          type: "delete_product",
+          productId: 3,
+          reason: "نفد من المورد",
+        },
+        {
+          type: "bulk_update_order_status",
+          orderIds: [101, 102, 103],
+          newStatus: "confirmed",
+        },
+        {
+          type: "update_order_details",
+          orderId: 101,
+          shippingCity: "الجيزة",
+          shippingAddress: "الشيخ زايد الحي السابع",
+        },
+        {
+          type: "create_manual_order",
+          customerName: "أحمد طارق",
+          customerPhone: "01012345678",
+          city: "القاهرة",
+          address: "مدينة نصر شارع عباس العقاد",
+          items: [{ productId: 1, quantity: 2, size: "عبوة واحدة" }],
+        },
+        {
+          type: "moderate_reviews",
+          items: [{ reviewId: 10, action: "approve" }, { reviewId: 11, action: "delete" }],
+        },
+        {
+          type: "update_customer_crm",
+          phone: "01012345678",
+          customerName: "أحمد طارق",
+          isVip: true,
+          notes: "عميل دائم",
+        },
+        {
+          type: "create_supplier",
+          name: "شركة النيل للمكملات",
+          phone: "01099887766",
+        },
+        {
+          type: "record_supplier_payment",
+          supplierId: 1,
+          amount: 10000,
+        },
+        {
+          type: "create_purchase_invoice",
+          supplierId: 1,
+          paidAmount: 14000,
+          items: [{ productId: 1, quantity: 20, unitCost: 700, expiryDate: "2028-06-01" }],
+        },
+        {
+          type: "delete_expense",
+          expenseId: "exp-1",
+          title: "مصروف مكرر",
+        },
+        {
+          type: "update_opening_capital",
+          openingCapital: 250000,
+        },
+        {
+          type: "update_category_banners",
+          overrides: { protein: "/uploads/ai-protein-8k.jpg", creatine: null },
+        },
+        {
+          type: "update_store_settings",
+          whatsappNumber: "201012345678",
+          instapayNumber: "sole@instapay",
+        },
+        {
+          type: "send_telegram_alert",
+          message: "ملخص اليوم: 12 طلب جديد بصافي ربح 9,400 ج.م",
+        },
+      ],
+      productsById,
+      coupons: [],
+      homeConfig,
+      settings: {},
+    });
+
+    expect(prop).not.toBeNull();
+    expect(prop!.actions.length).toBe(16);
+    expect(prop!.marginWarnings.some((w) => w.includes("حذف منتج"))).toBe(true);
+    expect(
+      verifyApprovalToken(prop!.proposalId, prop!.actions, prop!.issuedAt, prop!.approvalToken).valid
+    ).toBe(true);
+  });
+
+  it("sanitizes categoryBannerOverrides inside parseHomeLayoutConfig and strips unsafe URLs", () => {
+    const parsed = parseHomeLayoutConfig(
+      JSON.stringify({
+        categoryBannerOverrides: {
+          protein: "/uploads/new-protein-banner.jpg",
+          creatine: "javascript:alert(1)",
+          unknown_slot: "/uploads/ignored.jpg",
+        },
+      })
+    );
+    expect(parsed.categoryBannerOverrides).toEqual({
+      protein: "/uploads/new-protein-banner.jpg",
+    });
+  });
+});
+
+describe("AI Image Designer — Generation, Multi-Turn Conversational Editing & Fallbacks", () => {
+  const prevGeminiKey = process.env.GEMINI_API_KEY;
+  const prevForgeUrl = ENV.forgeApiUrl;
+  const prevForgeKey = ENV.forgeApiKey;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetAiImageDesignerCache();
+    if (prevGeminiKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevGeminiKey;
+    ENV.forgeApiUrl = prevForgeUrl;
+    ENV.forgeApiKey = prevForgeKey;
+  });
+
+  it("generates artwork with Gemini Nano Banana 2.1 and chains multi-turn surgical edits via previous_interaction_id", async () => {
+    process.env.GEMINI_API_KEY = "AIzaSyDesignerTestKey123456";
+    ENV.forgeApiUrl = "";
+    ENV.forgeApiKey = "";
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: "inter_nb21_turn1",
+            output_image: {
+              data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ",
+              mime_type: "image/png",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: "inter_nb21_turn2",
+            output_image: {
+              data: "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k",
+              mime_type: "image/png",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+
+    // Turn 1: Create 16:9 cinematic banner
+    const created = await generateOrEditAiImage({
+      mode: "generate",
+      prompt: "بانر سينمائي 8K للكرياتين مع برق أزرق وصخر أسود",
+      aspectRatio: "16:9",
+    });
+
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.image.engine).toBe("Gemini Nano Banana 2.1");
+    expect(created.image.interactionId).toBe("inter_nb21_turn1");
+    expect(created.image.aspectRatio).toBe("16:9");
+
+    const turn1Body = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+    expect(turn1Body.model).toBe("gemini-nano-banana-2.1");
+    expect(turn1Body.store).toBe(true);
+    expect(turn1Body.response_format.aspect_ratio).toBe("16:9");
+
+    // Turn 2: Surgical conversational edit ("شيل العلبة اللي ع اليمين")
+    const edited = await generateOrEditAiImage({
+      mode: "edit",
+      prompt: "شيل العلبة اللي على اليمين من الصورة ونضّف الخلفية مكانها",
+      aspectRatio: "16:9",
+      previousInteractionId: created.image.interactionId,
+      sourceImage: {
+        base64: created.image.base64,
+        mimeType: created.image.mimeType,
+      },
+    });
+
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    expect(edited.image.mode).toBe("edit");
+    expect(edited.image.interactionId).toBe("inter_nb21_turn2");
+
+    const turn2Body = JSON.parse(String(fetchSpy.mock.calls[1][1]?.body));
+    expect(turn2Body.previous_interaction_id).toBe("inter_nb21_turn1");
+  });
+
+  it("falls back automatically to Forge MODEL_GPT_IMAGE_2 when Gemini hits Free Tier 429 limit:0", async () => {
+    process.env.GEMINI_API_KEY = "AIzaSyFreeTierImageKey999";
+    ENV.forgeApiUrl = "https://forge.example.test";
+    ENV.forgeApiKey = "forge-secret-token";
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "limit: 0" },
+          }),
+          { status: 429 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            image: {
+              b64Json: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ",
+              mimeType: "image/png",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+
+    const res = await generateOrEditAiImage({
+      mode: "edit",
+      prompt: "شيل العلبة اليمين",
+      sourceImage: { base64: "ZmFrZQ==", mimeType: "image/jpeg" },
+    });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.image.engine).toBe("GPT Image 2");
+    const forgeBody = JSON.parse(String(fetchSpy.mock.calls[1][1]?.body));
+    expect(forgeBody.model).toBe("MODEL_GPT_IMAGE_2");
+    expect(forgeBody.original_images.length).toBe(1);
   });
 });

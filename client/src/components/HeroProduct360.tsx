@@ -2212,18 +2212,8 @@ export function HeroProduct360(props: HeroProduct360Props) {
   };
 
   return (
-    <div className="relative order-1 md:order-2 flex flex-col items-center justify-center select-none">
-      {/* Warm Champagne-Gold Boutique Studio Backlight Aura (Zero Frame) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 mx-auto my-auto h-[290px] w-[290px] sm:h-[340px] sm:w-[340px] md:h-[410px] md:w-[410px] rounded-full"
-        style={{
-          background:
-            "radial-gradient(circle, rgba(245,205,88,0.20) 0%, rgba(212,162,40,0.06) 42%, transparent 72%)",
-        }}
-      />
-
-      {/* Frameless 4K Precision-Molded 360° Real-Product Stage */}
+    <div className="relative order-1 md:order-2 flex w-full flex-col items-center justify-center select-none">
+      {/* Unified Pixel-Locked 1280x986 IMAX Armored Guardian + 360° Levitating Tub Stage (0px Drift on All Screens) */}
       <div
         role="button"
         tabIndex={0}
@@ -2248,73 +2238,134 @@ export function HeroProduct360(props: HeroProduct360Props) {
             interaction.current.angleY += 0.45;
           }
         }}
-        className="relative flex h-[235px] w-[235px] sm:h-[320px] sm:w-[320px] md:h-[390px] md:w-[390px] cursor-grab items-center justify-center active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-full"
+        className="relative flex w-full max-w-[395px] sm:max-w-[445px] md:max-w-[480px] lg:max-w-[535px] aspect-[1280/986] cursor-grab items-center justify-center active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-3xl"
         style={{ touchAction: "pan-y" }}
       >
-        {/* Ultra-refined Single Hairline Gold Floor Reflection Ring */}
+        {/* 1. 2K IMAX Matte-Black & 24K Gold Armored Guardian Extending Both Repulsor Gauntlets */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-1.5 sm:bottom-4 inset-x-0 mx-auto h-[145px] w-[145px] sm:h-[190px] sm:w-[190px] md:h-[225px] md:w-[225px]"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
           style={{
-            transform: "perspective(850px) rotateX(79deg)",
+            WebkitMaskImage:
+              "radial-gradient(ellipse 52% 52% at 50% 49%, #000 72%, rgba(0,0,0,0.72) 86%, transparent 100%)",
+            maskImage:
+              "radial-gradient(ellipse 52% 52% at 50% 49%, #000 72%, rgba(0,0,0,0.72) 86%, transparent 100%)",
           }}
         >
+          <img
+            src="/textures/hero-levitation-guardian.jpg?v=2"
+            alt=""
+            width={1280}
+            height={986}
+            fetchPriority="high"
+            decoding="sync"
+            draggable={false}
+            className="h-full w-full object-fill opacity-[0.98]"
+          />
+        </div>
+
+        {/* 2. Magnetic Repulsor Energy Bridge Connecting Left & Right Glowing Palms Into the Spinning Tub */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-[67%] z-[4] h-[28%] w-[76%] -translate-x-1/2 -translate-y-1/2"
+          style={{
+            background:
+              "radial-gradient(ellipse 52% 46% at 50% 48%, rgba(255,214,102,0.30) 0%, rgba(242,184,52,0.12) 48%, transparent 78%), linear-gradient(90deg, rgba(255,220,120,0.22) 0%, rgba(255,212,96,0.06) 24%, rgba(255,224,132,0.18) 50%, rgba(255,212,96,0.06) 76%, rgba(255,220,120,0.22) 100%)",
+            WebkitMaskImage:
+              "radial-gradient(ellipse 50% 48% at 50% 50%, #000 45%, transparent 100%)",
+            maskImage:
+              "radial-gradient(ellipse 50% 48% at 50% 50%, #000 45%, transparent 100%)",
+            mixBlendMode: "screen",
+          }}
+        />
+
+        {/* 3. Concentric Holographic Golden Levitation Ring Hovering Between Lower Fingertips (y = 86.5%) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-[86.5%] z-[5] h-[44%] aspect-square -translate-x-1/2 -translate-y-1/2"
+          style={{
+            transform: "perspective(850px) rotateX(78deg)",
+          }}
+        >
+          {/* Outer Glowing Golden Repulsor Halo */}
           <div
-            className="absolute inset-0 rounded-full border border-primary/35"
+            className="absolute inset-0 rounded-full border-2 border-primary/65"
             style={{
               boxShadow:
-                "0 0 28px rgba(245, 205, 88, 0.16), inset 0 0 22px rgba(245, 205, 88, 0.10)",
+                "0 0 32px rgba(245, 205, 88, 0.45), inset 0 0 24px rgba(245, 205, 88, 0.25)",
             }}
           />
+          {/* Slowly Rotating Segmented Holographic Tech Ring */}
           <div
-            className="absolute inset-5 rounded-full"
+            className="hero-ring-spin absolute inset-2.5 rounded-full border border-dashed border-amber-200/70"
+            style={{
+              boxShadow: "0 0 14px rgba(255, 224, 128, 0.35)",
+            }}
+          />
+          {/* Inner Energy Core Disc */}
+          <div
+            className="absolute inset-6 rounded-full"
             style={{
               background:
-                "radial-gradient(circle, rgba(245,205,88,0.20) 0%, rgba(245,205,88,0.04) 55%, transparent 76%)",
+                "radial-gradient(circle, rgba(255,236,162,0.42) 0%, rgba(245,198,72,0.14) 48%, transparent 78%)",
             }}
           />
         </div>
 
-        {/* Steady Diffused Studio Contact Shadow */}
+        {/* 4. Grounding Levitation Shadow Beneath the Spinning Tub Base */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-4 sm:bottom-7 inset-x-0 mx-auto h-6 w-36 sm:w-48 md:w-56 rounded-full"
+          className="pointer-events-none absolute left-1/2 top-[87%] z-[6] h-[4.5%] w-[28%] -translate-x-1/2 -translate-y-1/2 rounded-full"
           style={{
             background:
-              "radial-gradient(ellipse at center, rgba(0,0,0,0.90) 0%, rgba(0,0,0,0.44) 46%, transparent 76%)",
+              "radial-gradient(ellipse at center, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.36) 54%, transparent 80%)",
           }}
         />
 
-        {/* Real-Time 120fps 4K Transparent WebGL 360° Real-Product Tub */}
-        {!fallbackMode && (
-          <canvas
-            ref={canvasRef}
-            className={`relative z-10 h-full w-full transition-opacity duration-200 ${modelReady ? "opacity-100" : "opacity-0"
+        {/* 5. Real-Time 120fps 4K Transparent WebGL 360° Tub — Locked Directly Between Both Armored Gauntlets */}
+        <div className="hero-tub-levitate pointer-events-none absolute left-1/2 top-[22%] z-10 flex h-[80%] aspect-square -translate-x-1/2 items-center justify-center">
+          {!fallbackMode && (
+            <canvas
+              ref={canvasRef}
+              className={`relative h-full w-full transition-opacity duration-200 [filter:drop-shadow(0_12px_22px_rgba(0,0,0,0.82))_drop-shadow(0_0_20px_rgba(245,205,88,0.26))] ${
+                modelReady ? "opacity-100" : "opacity-0"
               }`}
-          />
-        )}
-
-        {/* Instant Frameless Preview while 4K model mounts (or for non-tub gear like straps/belts) */}
-        {(fallbackMode || !modelReady) && (
-          <div
-            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
-            style={{
-              maskImage:
-                "radial-gradient(ellipse 46% 48% at 50% 50%, #000 58%, rgba(0,0,0,0.75) 74%, transparent 94%)",
-              WebkitMaskImage:
-                "radial-gradient(ellipse 46% 48% at 50% 50%, #000 58%, rgba(0,0,0,0.75) 74%, transparent 94%)",
-            }}
-          >
-            <img
-              src={imageUrl}
-              alt={name}
-              crossOrigin="anonymous"
-              fetchPriority="high"
-              decoding="async"
-              className="h-[82%] w-[82%] object-contain"
             />
-          </div>
-        )}
+          )}
+
+          {/* Instant Frameless Preview while 4K model mounts (or for non-tub gear like straps/belts) */}
+          {(fallbackMode || !modelReady) && (
+            <div
+              className="pointer-events-none absolute inset-0 flex items-center justify-center"
+              style={{
+                maskImage:
+                  "radial-gradient(ellipse 46% 48% at 50% 50%, #000 58%, rgba(0,0,0,0.75) 74%, transparent 94%)",
+                WebkitMaskImage:
+                  "radial-gradient(ellipse 46% 48% at 50% 50%, #000 58%, rgba(0,0,0,0.75) 74%, transparent 94%)",
+              }}
+            >
+              <img
+                src={imageUrl}
+                alt={name}
+                crossOrigin="anonymous"
+                fetchPriority="high"
+                decoding="async"
+                className="h-[76%] w-[76%] object-contain"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* 6. Foreground Optical Golden Repulsor Glow Wrapping Gently Over the Lower Rim of the Tub */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-[85%] z-20 h-[16%] w-[46%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{
+            background:
+              "radial-gradient(ellipse 68% 50% at 50% 50%, rgba(255,232,148,0.28) 0%, rgba(245,200,76,0.08) 54%, transparent 82%)",
+            mixBlendMode: "screen",
+          }}
+        />
       </div>
     </div>
   );

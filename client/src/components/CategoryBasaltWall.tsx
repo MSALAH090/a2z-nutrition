@@ -163,8 +163,7 @@ interface PhotoNicheSlot {
 /**
  * PORTRAIT (Mobile / Vertical, 768x1376) — 2-over-3 carved basalt niches.
  * Every slot is centered strictly on its ceiling spotlight lamp X (`34.68%, 64.84%, 19.90%, 49.97%, 79.56%`)
- * with mathematically equal jar height (`168px` = 43.6% of top niche, 48.8% of bottom niche) & equal max-width
- * (`129px` = 89% of `18.8%` inner slot width -> aspect 0.768) so ALL 5 jars match 1:1 in height and center!
+ * with bold, close-up uniform jar sizing so labels read effortlessly right from the wall!
  */
 const PORTRAIT_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
   // 0: Top-Left (Warm Amber Spotlight, center = 34.68%)
@@ -174,11 +173,11 @@ const PORTRAIT_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 17.5,
     widthPct: 18.8,
     heightPct: 28.0,
-    shelfInsetPct: 3.4,
-    uniformWidthPct: 75.5,
-    uniformHeightPct: 41.6,
+    shelfInsetPct: 2.4,
+    uniformWidthPct: 93.5,
+    uniformHeightPct: 60.5,
     tintRgb: "255, 206, 128",
-    zoomScale: 2.75,
+    zoomScale: 3.15,
   },
   // 1: Top-Right (Cool Ice Silver Spotlight, center = 64.84%)
   {
@@ -187,11 +186,11 @@ const PORTRAIT_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 17.5,
     widthPct: 18.8,
     heightPct: 28.0,
-    shelfInsetPct: 3.4,
-    uniformWidthPct: 75.5,
-    uniformHeightPct: 41.6,
+    shelfInsetPct: 2.4,
+    uniformWidthPct: 93.5,
+    uniformHeightPct: 60.5,
     tintRgb: "212, 224, 255",
-    zoomScale: 2.75,
+    zoomScale: 3.15,
   },
   // 2: Bottom-Left (Crisp Mineral White Spotlight, center = 19.90%)
   {
@@ -200,11 +199,11 @@ const PORTRAIT_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 48.2,
     widthPct: 18.8,
     heightPct: 25.0,
-    shelfInsetPct: 4.2,
-    uniformWidthPct: 75.5,
-    uniformHeightPct: 46.6,
+    shelfInsetPct: 3.0,
+    uniformWidthPct: 93.5,
+    uniformHeightPct: 65.5,
     tintRgb: "238, 242, 248",
-    zoomScale: 3.05,
+    zoomScale: 3.45,
   },
   // 3: Bottom-Center (Warm Champagne Gold Spotlight, center = 49.97%)
   {
@@ -213,11 +212,11 @@ const PORTRAIT_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 48.2,
     widthPct: 18.8,
     heightPct: 25.0,
-    shelfInsetPct: 4.2,
-    uniformWidthPct: 75.5,
-    uniformHeightPct: 46.6,
+    shelfInsetPct: 3.0,
+    uniformWidthPct: 93.5,
+    uniformHeightPct: 65.5,
     tintRgb: "248, 218, 154",
-    zoomScale: 3.05,
+    zoomScale: 3.45,
   },
   // 4: Bottom-Right (Soft Dusty Rose Spotlight, center = 79.56%)
   {
@@ -226,18 +225,18 @@ const PORTRAIT_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 48.2,
     widthPct: 18.8,
     heightPct: 25.0,
-    shelfInsetPct: 4.2,
-    uniformWidthPct: 75.5,
-    uniformHeightPct: 46.6,
+    shelfInsetPct: 3.0,
+    uniformWidthPct: 93.5,
+    uniformHeightPct: 65.5,
     tintRgb: "242, 186, 204",
-    zoomScale: 3.05,
+    zoomScale: 3.45,
   },
 ] as const;
 
 /**
  * DESKTOP (Full-Screen Widescreen 16:9, 1376x768) — 5 equal-size niches in one grand museum row.
  * Every slot is centered strictly on its overhead spotlight axis (`16.20%, 33.10%, 50.00%, 67.10%, 84.20%`)
- * with refined architectural side breathing room (74% width) so all 5 bottles look stately & luxury-graded!
+ * with bold, close-up framing so every jar label is crisp & immediately legible!
  */
 const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
   // 0: Far-Left (Warm Golden Amber, center = 16.20%)
@@ -247,11 +246,11 @@ const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 24.4,
     widthPct: 11.2,
     heightPct: 44.0,
-    shelfInsetPct: 3.4,
-    uniformWidthPct: 74.0,
-    uniformHeightPct: 48.4,
+    shelfInsetPct: 2.6,
+    uniformWidthPct: 90.0,
+    uniformHeightPct: 64.0,
     tintRgb: "255, 206, 128",
-    zoomScale: 5.55,
+    zoomScale: 6.0,
   },
   // 1: Mid-Left (Cool Ice Silver, center = 33.10%)
   {
@@ -260,11 +259,11 @@ const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 24.4,
     widthPct: 11.2,
     heightPct: 44.0,
-    shelfInsetPct: 3.4,
-    uniformWidthPct: 74.0,
-    uniformHeightPct: 48.4,
+    shelfInsetPct: 2.6,
+    uniformWidthPct: 90.0,
+    uniformHeightPct: 64.0,
     tintRgb: "212, 224, 255",
-    zoomScale: 5.55,
+    zoomScale: 6.0,
   },
   // 2: Dead-Center (Crisp Mineral White, center = 50.00%)
   {
@@ -273,11 +272,11 @@ const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 24.4,
     widthPct: 11.2,
     heightPct: 44.0,
-    shelfInsetPct: 3.4,
-    uniformWidthPct: 74.0,
-    uniformHeightPct: 48.4,
+    shelfInsetPct: 2.6,
+    uniformWidthPct: 90.0,
+    uniformHeightPct: 64.0,
     tintRgb: "238, 242, 248",
-    zoomScale: 5.55,
+    zoomScale: 6.0,
   },
   // 3: Mid-Right (Warm Champagne Gold, center = 67.10%)
   {
@@ -286,11 +285,11 @@ const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 24.4,
     widthPct: 11.2,
     heightPct: 44.0,
-    shelfInsetPct: 3.4,
-    uniformWidthPct: 74.0,
-    uniformHeightPct: 48.4,
+    shelfInsetPct: 2.6,
+    uniformWidthPct: 90.0,
+    uniformHeightPct: 64.0,
     tintRgb: "248, 218, 154",
-    zoomScale: 5.55,
+    zoomScale: 6.0,
   },
   // 4: Far-Right (Soft Dusty Rose, center = 84.20%)
   {
@@ -299,11 +298,11 @@ const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
     topPct: 24.4,
     widthPct: 11.2,
     heightPct: 44.0,
-    shelfInsetPct: 3.4,
-    uniformWidthPct: 74.0,
-    uniformHeightPct: 48.4,
+    shelfInsetPct: 2.6,
+    uniformWidthPct: 90.0,
+    uniformHeightPct: 64.0,
     tintRgb: "242, 186, 204",
-    zoomScale: 5.55,
+    zoomScale: 6.0,
   },
 ] as const;
 
@@ -628,12 +627,12 @@ const NicheProductContent = memo(function NicheProductContent({
           />
         </>
       ) : (
-        /* Graceful Optical-Feather Fallback for CORS-Blocked External Opaque URLs */
+        /* Graceful Optical-Feather Fallback for Opaque / Pedestal Studio URLs — zooms onto the jar itself */
         <div
           style={{ paddingBottom: `${slot.shelfInsetPct}%` }}
-          className="absolute inset-0 flex items-end justify-center px-[8%]"
+          className="absolute inset-0 flex items-end justify-center px-[2%]"
         >
-          <div className="basalt-staged-mask relative aspect-square w-[82%] max-h-[54%] overflow-clip">
+          <div className="basalt-staged-mask relative aspect-square w-[98%] max-h-[70%] overflow-clip">
             <img
               src={runtimeVisual.src}
               alt={product.name}
@@ -644,7 +643,7 @@ const NicheProductContent = memo(function NicheProductContent({
               decoding="async"
               className={cn(
                 "basalt-product-cutout-img block h-full w-full object-cover",
-                isWideLandscape ? "scale-[1.24] object-center" : "scale-[1.04] object-[center_52%]",
+                isWideLandscape ? "scale-[1.36] object-center" : "scale-[1.32] object-[center_42%]",
                 isOos && "opacity-45 grayscale-[45%]"
               )}
             />
@@ -1131,90 +1130,98 @@ export function CategoryBasaltWall({
           transition={{ duration: prefersReducedMotion ? 0.12 : 0.42, ease: SILK_EASE }}
           className={isDesktopWall ? "basalt-photo-stage-desktop" : "basalt-photo-stage-portrait"}
         >
-          {/* THE REAL EMPTY CARVED ROCK WALL PHOTOGRAPH (1376x768 Desktop / 768x1376 Phone, LCP image) */}
-          <img
-            src={activeWallSrc}
-            alt="جدار صخري داكن بخمسة تجاويف مضاءة لعرض منتجات SOLE"
-            width={activeWallW}
-            height={activeWallH}
-            fetchPriority="high"
-            decoding="async"
-            draggable={false}
-            className="pointer-events-none block h-full w-full select-none object-fill"
-          />
+          {/* PIXEL-LOCKED PHOTOGRAPHIC ROCK WALL + 5 NICHE SLOTS (Closer 1.11x Mobile Framing with 0px Drift!) */}
+          <div
+            className={cn(
+              "absolute inset-0",
+              !isDesktopWall && "origin-[50%_45%] scale-[1.11]"
+            )}
+          >
+            {/* THE REAL EMPTY CARVED ROCK WALL PHOTOGRAPH (1376x768 Desktop / 768x1376 Phone, LCP image) */}
+            <img
+              src={activeWallSrc}
+              alt="جدار صخري داكن بخمسة تجاويف مضاءة لعرض منتجات SOLE"
+              width={activeWallW}
+              height={activeWallH}
+              fetchPriority="high"
+              decoding="async"
+              draggable={false}
+              className="pointer-events-none block h-full w-full select-none object-fill"
+            />
 
-          {/* 5 PIXEL-LOCKED CARVED NICHE PRODUCT SLOTS (Centered Strictly on Each Ceiling Lamp Axis!) */}
-          <div className="absolute inset-0 z-10" aria-label="منتجات الجدار الصخري">
-            {isLoading ? (
-              activeSlots.map((slot) => (
-                <div
-                  key={`skel-${slot.id}`}
-                  style={{
-                    left: `${slot.leftPct}%`,
-                    top: `${slot.topPct}%`,
-                    width: `${slot.widthPct}%`,
-                    height: `${slot.heightPct}%`,
-                  }}
-                  className="pointer-events-none absolute flex items-end justify-center pb-[3%]"
-                >
+            {/* 5 PIXEL-LOCKED CARVED NICHE PRODUCT SLOTS (Centered Strictly on Each Ceiling Lamp Axis!) */}
+            <div className="absolute inset-0 z-10" aria-label="منتجات الجدار الصخري">
+              {isLoading ? (
+                activeSlots.map((slot) => (
                   <div
-                    style={{
-                      width: `${slot.uniformWidthPct * 0.72}%`,
-                      height: `${slot.uniformHeightPct}%`,
-                    }}
-                    className="animate-pulse rounded-lg bg-white/[0.06]"
-                  />
-                </div>
-              ))
-            ) : products.length === 0 ? (
-              <div className="absolute left-1/2 top-[42%] z-20 flex w-[min(86%,380px)] -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-2xl border border-white/12 bg-black/80 px-5 py-6 text-center backdrop-blur-md">
-                <Sparkles className="mb-2.5 size-8 text-[var(--basalt-accent)]/75" />
-                <p className="font-serif text-base font-bold text-[#f5efe4]">
-                  لا توجد منتجات مطابقة حالياً
-                </p>
-                <p className="mt-1 text-xs text-[#9c9487]">
-                  اختر قسماً آخر من Collection بالأعلى أو أعد ضبط الفلاتر
-                </p>
-                <button
-                  type="button"
-                  onClick={onResetFilters}
-                  className="mt-4 rounded-full border border-white/20 bg-white/[0.08] px-5 py-2 text-xs font-bold text-[#f5efe4] transition-colors hover:bg-white/[0.15]"
-                >
-                  عرض كل المجموعات
-                </button>
-              </div>
-            ) : (
-              pageItems.map(({ product, globalIdx, slot }) => {
-                const isOos = typeof product.stock === "number" && product.stock <= 0;
-                const { src: prefetchSrc } = resolveWallProductSource(product);
-
-                return (
-                  <button
-                    key={`${isDesktopWall ? "d" : "p"}-${safePage}-${product.id}`}
-                    ref={(el) => registerRef(product.id, el)}
-                    type="button"
-                    onClick={() => openNiche(globalIdx)}
-                    onPointerEnter={() => decodeImageImmediately(prefetchSrc)}
-                    aria-label={`استعراض ${product.name} — ${formatEgp(product.price)}`}
+                    key={`skel-${slot.id}`}
                     style={{
                       left: `${slot.leftPct}%`,
                       top: `${slot.topPct}%`,
                       width: `${slot.widthPct}%`,
                       height: `${slot.heightPct}%`,
                     }}
-                    className="basalt-niche-hotspot group"
+                    className="pointer-events-none absolute flex items-end justify-center pb-[3%]"
                   >
-                    <NicheProductContent product={product} slot={slot} isOos={isOos} />
-
-                    {isOos && (
-                      <span className="pointer-events-none absolute right-[8%] top-[10%] z-20 rounded-full border border-red-400/35 bg-black/82 px-1.5 py-0.5 text-[8px] font-bold text-red-300">
-                        نفذت
-                      </span>
-                    )}
+                    <div
+                      style={{
+                        width: `${slot.uniformWidthPct * 0.72}%`,
+                        height: `${slot.uniformHeightPct}%`,
+                      }}
+                      className="animate-pulse rounded-lg bg-white/[0.06]"
+                    />
+                  </div>
+                ))
+              ) : products.length === 0 ? (
+                <div className="absolute left-1/2 top-[42%] z-20 flex w-[min(86%,380px)] -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-2xl border border-white/12 bg-black/80 px-5 py-6 text-center backdrop-blur-md">
+                  <Sparkles className="mb-2.5 size-8 text-[var(--basalt-accent)]/75" />
+                  <p className="font-serif text-base font-bold text-[#f5efe4]">
+                    لا توجد منتجات مطابقة حالياً
+                  </p>
+                  <p className="mt-1 text-xs text-[#9c9487]">
+                    اختر قسماً آخر من Collection بالأعلى أو أعد ضبط الفلاتر
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onResetFilters}
+                    className="mt-4 rounded-full border border-white/20 bg-white/[0.08] px-5 py-2 text-xs font-bold text-[#f5efe4] transition-colors hover:bg-white/[0.15]"
+                  >
+                    عرض كل المجموعات
                   </button>
-                );
-              })
-            )}
+                </div>
+              ) : (
+                pageItems.map(({ product, globalIdx, slot }) => {
+                  const isOos = typeof product.stock === "number" && product.stock <= 0;
+                  const { src: prefetchSrc } = resolveWallProductSource(product);
+
+                  return (
+                    <button
+                      key={`${isDesktopWall ? "d" : "p"}-${safePage}-${product.id}`}
+                      ref={(el) => registerRef(product.id, el)}
+                      type="button"
+                      onClick={() => openNiche(globalIdx)}
+                      onPointerEnter={() => decodeImageImmediately(prefetchSrc)}
+                      aria-label={`استعراض ${product.name} — ${formatEgp(product.price)}`}
+                      style={{
+                        left: `${slot.leftPct}%`,
+                        top: `${slot.topPct}%`,
+                        width: `${slot.widthPct}%`,
+                        height: `${slot.heightPct}%`,
+                      }}
+                      className="basalt-niche-hotspot group"
+                    >
+                      <NicheProductContent product={product} slot={slot} isOos={isOos} />
+
+                      {isOos && (
+                        <span className="pointer-events-none absolute right-[8%] top-[10%] z-20 rounded-full border border-red-400/35 bg-black/82 px-1.5 py-0.5 text-[8px] font-bold text-red-300">
+                          نفذت
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
 
           {/* PORTRAIT-SCOPED HEADER & FOOTER (Locked Inside Portrait Frame) */}
@@ -1797,7 +1804,7 @@ export function CategoryBasaltWall({
               className="relative z-10 mx-auto my-auto flex w-full max-w-[460px] flex-1 flex-col justify-between gap-4 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 lg:max-w-5xl lg:grid lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:gap-12 lg:px-10 lg:pb-8"
             >
               {/* UPPER / LEFT: ZOOMED PHOTOGRAPHIC ROCK NICHE WITH REAL PRODUCT CUTOUT */}
-              <div className="flex h-[43dvh] min-h-[250px] max-h-[410px] w-full items-center justify-center lg:h-[min(74dvh,560px)] lg:max-h-none">
+              <div className="flex h-[48dvh] min-h-[280px] max-h-[450px] w-full items-center justify-center lg:h-[min(76dvh,590px)] lg:max-h-none">
                 <motion.div
                   initial={
                     prefersReducedMotion || !zoomOrigin

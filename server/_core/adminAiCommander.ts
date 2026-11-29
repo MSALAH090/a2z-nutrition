@@ -1,12 +1,13 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
-import { computeAccountingAnalytics } from "@shared/accountingMath";
+import { computeAccountingAnalytics, DEFAULT_COST_RATIO } from "@shared/accountingMath";
+import { getShippingFeeForCity, normalizeEgyptPhone } from "@shared/egyptShipping";
+import { getPackUnitPrice, getPackUnits } from "@shared/packPricing";
 import {
   buildSeasonalCampaignPreset,
   CAMPAIGN_THEME_META,
   isCampaignCurrentlyActive,
   type AiActionSnapshotSummary,
+  type AiCategoryBannerId,
   type AiCommanderAction,
   type AiCommanderChatResponse,
   type AiCommanderDiffRow,
@@ -14,6 +15,9 @@ import {
   type AiCommanderMessageInput,
   type AiCommanderProposal,
   type AiCommanderReportTable,
+  type AiDesignAspectRatio,
+  type AiGeneratedImagePayload,
+  type AiOrderStatus,
   type AiPosterBadgeStyle,
   type AiPosterBackdropStyle,
   type AiPosterBlueprint,
@@ -28,8 +32,15 @@ import {
 import {
   addAccountingExpense,
   createCoupon,
+  createOrder,
+  createProduct,
+  createPurchaseInvoice,
+  createSupplier,
   deleteAccountingExpense,
   deleteCoupon,
+  deleteProduct,
+  deleteProductReview,
+  ensureAdminOwnerUser,
   getAccountingState,
   getAdminProductsWithInventory,
   getAiActionSnapshotById,
@@ -42,27 +53,79 @@ import {
   getSuppliers,
   listAiActionSnapshots,
   markAiActionSnapshotRolledBack,
+  normalizePhoneKey,
   parseHomeLayoutConfig,
+  recordSupplierPayment,
+  reserveStockForOrder,
+  restoreStockForOrder,
   saveAiActionSnapshot,
+  saveProductExtras,
   setProductInventory,
   toggleCouponActive,
+  toggleReviewApproval,
+  updateOpeningCapital,
+  updateOrderDetails,
   updateOrderStatus,
   updateProduct,
   updateSetting,
+  upsertCustomerCrmNote,
+  type HistoricalItemCostMap,
 } from "../db";
+import {
+  generateOrEditAiImage,
+  type InlineImageInput,
+} from "./aiImageDesigner";
 import { getGeminiApiKeyInfo } from "./aiProductStudio";
 import { ENV } from "./env";
+import { getTelegramConfig, sendTelegramMessage } from "./telegram";
 
 const GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const GEMINI_API_REVISION = "2026-05-20";
 const APPROVAL_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 const COMMANDER_MODELS = [
+  "gemini-4-neon",
   "gemini-4-hydrogen",
   "gemini-3.8-flash",
-  "gemini-3.6-flash",
   "gemini-3.5-flash-lite",
 ] as const;
+
+const ALLOWED_PRODUCT_CATEGORIES = new Set([
+  "بروتين",
+  "كرياتين",
+  "بري وورك أوت وسيترولين",
+  "أحماض أمينية واستشفاء",
+  "حوارق دهون وطاقة",
+  "فيتامينات",
+  "صحة وعافية",
+  "إكسسوارات الجيم",
+]);
+
+const VALID_BANNER_IDS = new Set<AiCategoryBannerId>([
+  "protein",
+  "preworkout",
+  "creatine",
+  "vitamins",
+  "gear",
+]);
+
+const BANNER_LABELS_AR: Record<AiCategoryBannerId, string> = {
+  protein: "بانر قسم البروتين والضخامة",
+  preworkout: "بانر قسم طاقة قبل التمرين",
+  creatine: "بانر قسم الكرياتين والقوة",
+  vitamins: "بانر قسم الفيتامينات والصحة",
+  gear: "بانر قسم معدات الجيم",
+};
+
+const ORDER_STATUS_LABELS_AR: Record<AiOrderStatus, string> = {
+  pending: "قيد الانتظار",
+  awaiting_payment: "بانتظار الدفع",
+  confirmed: "مؤكّد",
+  shipped: "تم الشحن",
+  delivered: "تم التسليم",
+  cancelled: "ملغي",
+  returned: "مرتجع",
+};
 
 const VALID_THEMES = new Set<HomeCampaignThemeId>([
   "default",
@@ -146,6 +209,13 @@ export interface StoreSnapshotProduct {
   marginPct: number;
   soldUnits: number;
   soldRevenue: number;
+  description?: string;
+  imageUrl?: string;
+  nicheImageUrl?: string | null;
+  colorway?: string | null;
+  nutritionFacts?: string | null;
+  ingredients?: string | null;
+  allowPackDiscount?: boolean;
 }
 
 export interface LiveStoreContext {
@@ -167,8 +237,45 @@ export interface LiveStoreContext {
   analyticsAll: ReturnType<typeof computeAccountingAnalytics>;
   analyticsDelivered: ReturnType<typeof computeAccountingAnalytics>;
   orderStatusCounts: Record<string, number>;
+  recentOrders: Array<{
+    id: number;
+    status: string;
+    customerName: string;
+    phone: string;
+    city: string;
+    address: string;
+    total: number;
+    paymentMethod: string;
+    couponCode: string | null;
+    itemsSummary: string;
+    createdAt: string;
+  }>;
   customersCount: number;
+  topCustomers: Array<{
+    contactKey: string;
+    name: string;
+    phone: string;
+    city: string;
+    totalOrders: number;
+    totalSpend: number;
+    note: string;
+    isBlocked: boolean;
+  }>;
+  suppliers: Array<{
+    id: number;
+    name: string;
+    phone: string | null;
+    balanceDue: number;
+  }>;
   suppliersPayableTotal: number;
+  recentExpenses: Array<{
+    id: string;
+    title: string;
+    amount: number;
+    date: string;
+    category?: string;
+  }>;
+  openingCapital: number;
   expiringSoonBatches: Array<{
     productName: string;
     batchNumber: string;
@@ -177,6 +284,15 @@ export interface LiveStoreContext {
     daysLeft: number;
   }>;
   pendingReviewsCount: number;
+  recentReviews: Array<{
+    id: number;
+    productId: number;
+    productName: string;
+    authorName: string;
+    rating: number;
+    comment: string;
+    isApproved: boolean;
+  }>;
 }
 
 export async function buildLiveStoreContext(): Promise<LiveStoreContext> {
@@ -285,6 +401,13 @@ export async function buildLiveStoreContext(): Promise<LiveStoreContext> {
       marginPct,
       soldUnits: st?.soldUnits ?? 0,
       soldRevenue: st?.soldRevenue ?? 0,
+      description: p.description,
+      imageUrl: p.imageUrl,
+      nicheImageUrl: p.nicheImageUrl ?? null,
+      colorway: p.colorway ?? null,
+      nutritionFacts: p.nutritionFacts ?? null,
+      ingredients: p.ingredients ?? null,
+      allowPackDiscount: p.allowPackDiscount,
     };
   });
 
@@ -297,10 +420,44 @@ export async function buildLiveStoreContext(): Promise<LiveStoreContext> {
     orderStatusCounts[o.status] = (orderStatusCounts[o.status] || 0) + 1;
   }
 
-  const suppliersPayableTotal = suppliers.reduce(
-    (sum, s) => sum + Math.max(0, Number((s as { balanceDue?: number }).balanceDue ?? 0)),
-    0
-  );
+  const recentOrders = rawOrders.slice(0, 30).map((o) => ({
+    id: o.id,
+    status: o.status,
+    customerName: o.shippingName,
+    phone: o.shippingPhone,
+    city: o.shippingCity,
+    address: o.shippingAddress,
+    total: o.total,
+    paymentMethod: o.paymentMethod,
+    couponCode: o.couponCode ?? null,
+    itemsSummary: o.items.map((it) => `${it.productName} ×${it.quantity}`).join(" + ").slice(0, 140),
+    createdAt: o.createdAt instanceof Date ? o.createdAt.toISOString().slice(0, 16) : String(o.createdAt ?? "").slice(0, 16),
+  }));
+
+  const topCustomers = [...customers]
+    .sort((a, b) => b.totalSpend - a.totalSpend)
+    .slice(0, 25)
+    .map((c) => ({
+      contactKey: c.contactKey,
+      name: c.name,
+      phone: c.phone,
+      city: c.city,
+      totalOrders: c.totalOrders,
+      totalSpend: c.totalSpend,
+      note: c.note,
+      isBlocked: c.isBlocked,
+    }));
+
+  const mappedSuppliers = suppliers.map((s) => ({
+    id: s.id,
+    name: s.name,
+    phone: s.phone ?? null,
+    balanceDue: Math.max(0, Number(s.balanceDue ?? 0)),
+  }));
+
+  const suppliersPayableTotal = mappedSuppliers.reduce((sum, s) => sum + s.balanceDue, 0);
+
+  const recentExpenses = [...(accounting.expenses || [])].slice(-20).reverse();
 
   const nowMs = Date.now();
   const expiringSoonBatches = batches
@@ -320,6 +477,15 @@ export async function buildLiveStoreContext(): Promise<LiveStoreContext> {
     .slice(0, 10);
 
   const pendingReviewsCount = reviews.filter((r) => !r.isApproved).length;
+  const recentReviews = reviews.slice(0, 25).map((r) => ({
+    id: r.id,
+    productId: r.productId,
+    productName: productsById.get(r.productId)?.name || `#${r.productId}`,
+    authorName: r.authorName,
+    rating: r.rating,
+    comment: r.comment.slice(0, 140),
+    isApproved: Boolean(r.isApproved),
+  }));
 
   return {
     products,
@@ -340,10 +506,16 @@ export async function buildLiveStoreContext(): Promise<LiveStoreContext> {
     analyticsAll,
     analyticsDelivered,
     orderStatusCounts,
+    recentOrders,
     customersCount: customers.length,
+    topCustomers,
+    suppliers: mappedSuppliers,
     suppliersPayableTotal,
+    recentExpenses,
+    openingCapital: accounting.openingCapital ?? 0,
     expiringSoonBatches,
     pendingReviewsCount,
+    recentReviews,
   };
 }
 
@@ -823,8 +995,536 @@ export function compileAiProposal(params: {
           after: formatEgpPlain(cleanPatch.shippingFeeUpper),
         });
       }
+      const stringSettingFields: Array<
+        [
+          keyof Pick<
+            typeof cleanPatch,
+            | "storeName"
+            | "whatsappNumber"
+            | "supportEmail"
+            | "instapayNumber"
+            | "vodafoneCashNumber"
+            | "socialInstagram"
+            | "socialFacebook"
+            | "socialTiktok"
+            | "socialYoutube"
+            | "socialTelegram"
+          >,
+          string,
+          string
+        ]
+      > = [
+        ["storeName", "store_name", "اسم المتجر"],
+        ["whatsappNumber", "whatsapp_number", "رقم واتساب"],
+        ["supportEmail", "support_email", "بريد الدعم"],
+        ["instapayNumber", "instapay_number", "حساب إنستاباي"],
+        ["vodafoneCashNumber", "vodafone_cash_number", "رقم فودافون كاش"],
+        ["socialInstagram", "social_instagram", "رابط إنستجرام"],
+        ["socialFacebook", "social_facebook", "رابط فيسبوك"],
+        ["socialTiktok", "social_tiktok", "رابط تيك توك"],
+        ["socialYoutube", "social_youtube", "رابط يوتيوب"],
+        ["socialTelegram", "social_telegram", "رابط تليجرام"],
+      ];
+      for (const [prop, settingKey, labelAr] of stringSettingFields) {
+        const rawVal = act[prop];
+        if (typeof rawVal === "string" && rawVal.trim().length > 0) {
+          const cleanVal = rawVal.trim().slice(0, 240);
+          cleanPatch[prop] = cleanVal;
+          diffRows.push({
+            entity: "إعدادات المتجر",
+            field: labelAr,
+            before: params.settings[settingKey] || "غير مضبوط",
+            after: cleanVal,
+          });
+        }
+      }
       if (Object.keys(cleanPatch).length > 1) {
         sanitizedActions.push(cleanPatch);
+      }
+    } else if (act.type === "create_product") {
+      const name = String(act.name || "").trim().slice(0, 140);
+      const brand = String(act.brand || "SOLE Nutrition").trim().slice(0, 80);
+      const category = ALLOWED_PRODUCT_CATEGORIES.has(String(act.category || ""))
+        ? String(act.category)
+        : "بروتين";
+      const price = Math.max(1, Math.round(Number(act.price || 0)));
+      const compareAtPrice =
+        act.compareAtPrice && Number(act.compareAtPrice) > price
+          ? Math.round(Number(act.compareAtPrice))
+          : null;
+      const costPrice =
+        act.costPrice !== undefined && Number.isFinite(Number(act.costPrice))
+          ? Math.max(0, Math.round(Number(act.costPrice)))
+          : Math.round(price * DEFAULT_COST_RATIO);
+      const stock =
+        act.stock !== undefined && Number.isFinite(Number(act.stock))
+          ? Math.max(0, Math.round(Number(act.stock)))
+          : 10;
+      const description =
+        String(act.description || "").trim().slice(0, 600) ||
+        `${name} من ${brand} بتركيبة عالية النقاء لدعم الأداء الرياضي والاستشفاء العضلي.`;
+      const slug =
+        String(act.slug || name)
+          .toLowerCase()
+          .replace(/[^a-z0-9\s-]/g, "")
+          .trim()
+          .replace(/\s+/g, "-")
+          .replace(/-+/g, "-")
+          .slice(0, 64) || `product-${Date.now().toString(36)}`;
+      const imageUrl =
+        typeof act.imageUrl === "string" && act.imageUrl.trim()
+          ? act.imageUrl.trim()
+          : "/products/whey-isolate-gold.jpg";
+
+      if (name && price >= 1) {
+        const profit = price - costPrice;
+        const margin = Math.round((profit / price) * 100);
+        let warning: string | undefined;
+        if (price <= costPrice) {
+          warning = `سعر البيع أقل من التكلفة (${formatEgpPlain(costPrice)})`;
+          marginWarnings.push(`⚠️ المنتج الجديد «${name}» سعره (${formatEgpPlain(price)}) أقل من أو يساوي تكلفته (${formatEgpPlain(costPrice)})!`);
+        }
+        sanitizedActions.push({
+          type: "create_product",
+          name,
+          brand,
+          category,
+          slug,
+          description,
+          price,
+          compareAtPrice,
+          costPrice,
+          stock,
+          imageUrl,
+          colorway: act.colorway ? String(act.colorway).trim().slice(0, 140) : undefined,
+          nutritionFacts: act.nutritionFacts ? String(act.nutritionFacts).trim().slice(0, 300) : undefined,
+          ingredients: act.ingredients ? String(act.ingredients).trim().slice(0, 300) : undefined,
+          isBestSeller: Boolean(act.isBestSeller),
+          isNew: act.isNew !== false,
+        });
+        diffRows.push({
+          entity: `منتج جديد: ${name}`,
+          field: `إضافة في قسم ${category}`,
+          before: "غير موجود",
+          after: `${formatEgpPlain(price)} | تكلفة ${formatEgpPlain(costPrice)} | مخزون ${stock}`,
+          delta: `ربح العبوة ${formatEgpPlain(profit)} (${margin}%)`,
+          warning,
+        });
+      }
+    } else if (act.type === "update_product_details") {
+      const validItems: Extract<AiCommanderAction, { type: "update_product_details" }>["items"] = [];
+      for (const item of act.items || []) {
+        const prod = params.productsById.get(Number(item.productId));
+        if (!prod) continue;
+        const patch: (typeof validItems)[number] = { productId: prod.id };
+        const changedFields: string[] = [];
+        if (typeof item.name === "string" && item.name.trim()) {
+          patch.name = item.name.trim().slice(0, 140);
+          changedFields.push("الاسم");
+        }
+        if (typeof item.brand === "string" && item.brand.trim()) {
+          patch.brand = item.brand.trim().slice(0, 80);
+          changedFields.push("الماركة");
+        }
+        if (typeof item.category === "string" && ALLOWED_PRODUCT_CATEGORIES.has(item.category)) {
+          patch.category = item.category;
+          changedFields.push("القسم");
+        }
+        if (typeof item.description === "string" && item.description.trim()) {
+          patch.description = item.description.trim().slice(0, 800);
+          changedFields.push("الوصف");
+        }
+        if (typeof item.colorway === "string") {
+          patch.colorway = item.colorway.trim().slice(0, 160);
+          changedFields.push("النكهة/الملخص");
+        }
+        if (typeof item.nutritionFacts === "string") {
+          patch.nutritionFacts = item.nutritionFacts.trim().slice(0, 400);
+          changedFields.push("القيم الغذائية");
+        }
+        if (typeof item.ingredients === "string") {
+          patch.ingredients = item.ingredients.trim().slice(0, 400);
+          changedFields.push("المكونات");
+        }
+        if (typeof item.imageUrl === "string" && item.imageUrl.trim()) {
+          patch.imageUrl = item.imageUrl.trim();
+          changedFields.push("الصورة الرئيسية");
+        }
+        if (item.nicheImageUrl !== undefined) {
+          patch.nicheImageUrl = item.nicheImageUrl ? String(item.nicheImageUrl).trim() : null;
+          changedFields.push("صورة جدار الصخر");
+        }
+        if (typeof item.allowPackDiscount === "boolean") {
+          patch.allowPackDiscount = item.allowPackDiscount;
+          changedFields.push("خصم الباكدج");
+        }
+        if (changedFields.length > 0) {
+          validItems.push(patch);
+          diffRows.push({
+            entity: prod.name,
+            field: `تعديل (${changedFields.join("، ")})`,
+            before: "البيانات الحالية",
+            after: patch.description
+              ? `${changedFields.join("، ")}: ${patch.description.slice(0, 60)}...`
+              : `تحديث ${changedFields.join("، ")}`,
+          });
+        }
+      }
+      if (validItems.length > 0) {
+        sanitizedActions.push({ type: "update_product_details", items: validItems });
+      }
+    } else if (act.type === "delete_product") {
+      const prod = params.productsById.get(Number(act.productId));
+      if (prod) {
+        sanitizedActions.push({
+          type: "delete_product",
+          productId: prod.id,
+          reason: act.reason ? String(act.reason).slice(0, 160) : "حذف بطلب صاحب المتجر",
+        });
+        marginWarnings.push(
+          `⚠️ تنبيه حذف منتج: سيتم حذف «${prod.name}» من الكتالوج (المخزون الحالي ${prod.stock} عبوة) — يمكنك التراجع عنه بضغطة واحدة من السجل.`
+        );
+        diffRows.push({
+          entity: prod.name,
+          field: "حذف منتج",
+          before: `${formatEgpPlain(prod.price)} (${prod.stock} عبوة)`,
+          after: "سيتم حذفه من المتجر",
+          warning: "عملية حذف — قابلة للتراجع",
+        });
+      }
+    } else if (act.type === "bulk_update_order_status") {
+      const allowedStatuses = new Set<AiOrderStatus>([
+        "pending",
+        "awaiting_payment",
+        "confirmed",
+        "shipped",
+        "delivered",
+        "cancelled",
+        "returned",
+      ]);
+      const orderIds = Array.from(
+        new Set((act.orderIds || []).map((n) => Math.round(Number(n))).filter((n) => n > 0))
+      ).slice(0, 40);
+      if (orderIds.length > 0 && allowedStatuses.has(act.newStatus)) {
+        sanitizedActions.push({
+          type: "bulk_update_order_status",
+          orderIds,
+          newStatus: act.newStatus,
+          reason: act.reason ? String(act.reason).slice(0, 160) : undefined,
+        });
+        diffRows.push({
+          entity: `${orderIds.length} طلب (${orderIds.slice(0, 5).map((id) => `#${id}`).join("، ")}${orderIds.length > 5 ? "..." : ""})`,
+          field: "تحديث جماعي لحالة الطلبات",
+          before: "الحالات الحالية",
+          after: ORDER_STATUS_LABELS_AR[act.newStatus] || act.newStatus,
+        });
+      }
+    } else if (act.type === "update_order_details") {
+      const orderId = Math.round(Number(act.orderId));
+      if (orderId > 0) {
+        const cleanOrderPatch: Extract<AiCommanderAction, { type: "update_order_details" }> = {
+          type: "update_order_details",
+          orderId,
+        };
+        const fields: string[] = [];
+        if (typeof act.shippingName === "string" && act.shippingName.trim()) {
+          cleanOrderPatch.shippingName = act.shippingName.trim().slice(0, 120);
+          fields.push("الاسم");
+        }
+        if (typeof act.shippingPhone === "string" && act.shippingPhone.trim()) {
+          cleanOrderPatch.shippingPhone = act.shippingPhone.trim().slice(0, 30);
+          fields.push("الموبايل");
+        }
+        if (typeof act.shippingCity === "string" && act.shippingCity.trim()) {
+          cleanOrderPatch.shippingCity = act.shippingCity.trim().slice(0, 80);
+          fields.push("المحافظة");
+        }
+        if (typeof act.shippingAddress === "string" && act.shippingAddress.trim()) {
+          cleanOrderPatch.shippingAddress = act.shippingAddress.trim().slice(0, 300);
+          fields.push("العنوان");
+        }
+        if (act.shippingNotes !== undefined) {
+          cleanOrderPatch.shippingNotes = act.shippingNotes ? String(act.shippingNotes).trim().slice(0, 500) : null;
+          fields.push("الملاحظات");
+        }
+        if (fields.length > 0) {
+          sanitizedActions.push(cleanOrderPatch);
+          diffRows.push({
+            entity: `طلب #${orderId}`,
+            field: `تعديل بيانات الشحن (${fields.join("، ")})`,
+            before: "البيانات الحالية",
+            after: [cleanOrderPatch.shippingName, cleanOrderPatch.shippingPhone, cleanOrderPatch.shippingCity, cleanOrderPatch.shippingAddress]
+              .filter(Boolean)
+              .join(" — ") || "تحديث الملاحظات",
+          });
+        }
+      }
+    } else if (act.type === "create_manual_order") {
+      const customerName = String(act.customerName || "").trim().slice(0, 120);
+      const customerPhone = String(act.customerPhone || "").trim().slice(0, 30);
+      const city = String(act.city || "القاهرة").trim().slice(0, 80);
+      const address = String(act.address || city).trim().slice(0, 300);
+      const validItems = (act.items || [])
+        .map((it) => {
+          const prod = params.productsById.get(Number(it.productId));
+          if (!prod) return null;
+          const quantity = Math.max(1, Math.min(50, Math.round(Number(it.quantity || 1))));
+          return {
+            productId: prod.id,
+            quantity,
+            size: String(it.size || "عبوة واحدة").trim().slice(0, 60),
+            prod,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      if (customerName && customerPhone.length >= 6 && validItems.length > 0) {
+        const subtotal = validItems.reduce(
+          (sum, it) => sum + getPackUnitPrice(it.size, it.prod.price, it.prod.allowPackDiscount) * it.quantity,
+          0
+        );
+        const customDiscount = Math.min(subtotal, Math.max(0, Math.round(Number(act.customDiscount || 0))));
+        const shippingCost = Math.max(0, Math.round(Number(act.shippingCost ?? 0)));
+        const total = Math.max(0, subtotal - customDiscount + shippingCost);
+
+        for (const it of validItems) {
+          const needed = it.quantity * getPackUnits(it.size);
+          if (needed > it.prod.stock) {
+            marginWarnings.push(
+              `⚠️ تنبيه مخزون: منتج «${it.prod.name}» المطلوب منه ${needed} عبوة بينما المتاح في المخزون ${it.prod.stock} فقط!`
+            );
+          }
+        }
+
+        sanitizedActions.push({
+          type: "create_manual_order",
+          customerName,
+          customerPhone,
+          city,
+          address,
+          notes: act.notes ? String(act.notes).trim().slice(0, 400) : "طلب مسجل عبر القائد الذكي AI",
+          paymentMethod:
+            act.paymentMethod === "instapay" || act.paymentMethod === "vodafone_cash"
+              ? act.paymentMethod
+              : "cod",
+          status:
+            act.status && ["pending", "awaiting_payment", "confirmed", "shipped", "delivered"].includes(act.status)
+              ? act.status
+              : "confirmed",
+          customDiscount,
+          shippingCost,
+          items: validItems.map(({ productId, quantity, size }) => ({ productId, quantity, size })),
+        });
+
+        diffRows.push({
+          entity: `طلب POS: ${customerName}`,
+          field: "إنشاء طلب يدوي وخصم المخزون",
+          before: "غير مسجل",
+          after: `${validItems.map((i) => `${i.prod.name} ×${i.quantity}`).join(" + ")} — الإجمالي ${formatEgpPlain(total)}`,
+          delta: `${city} | ${customerPhone}`,
+        });
+      }
+    } else if (act.type === "moderate_reviews") {
+      const validItems = (act.items || [])
+        .filter(
+          (it) =>
+            Number.isInteger(Number(it.reviewId)) &&
+            Number(it.reviewId) > 0 &&
+            ["approve", "hide", "delete"].includes(it.action)
+        )
+        .map((it) => ({
+          reviewId: Number(it.reviewId),
+          action: it.action as "approve" | "hide" | "delete",
+        }))
+        .slice(0, 30);
+
+      if (validItems.length > 0) {
+        sanitizedActions.push({ type: "moderate_reviews", items: validItems });
+        const approveCount = validItems.filter((i) => i.action === "approve").length;
+        const hideCount = validItems.filter((i) => i.action === "hide").length;
+        const deleteCount = validItems.filter((i) => i.action === "delete").length;
+        diffRows.push({
+          entity: `تقييمات العملاء (${validItems.length})`,
+          field: "إدارة التقييمات",
+          before: "الحالة الحالية",
+          after: [
+            approveCount ? `موافقة على ${approveCount}` : "",
+            hideCount ? `إخفاء ${hideCount}` : "",
+            deleteCount ? `حذف ${deleteCount}` : "",
+          ]
+            .filter(Boolean)
+            .join(" • "),
+        });
+      }
+    } else if (act.type === "update_customer_crm") {
+      const phone = String(act.phone || "").trim().slice(0, 40);
+      if (phone.length >= 6) {
+        const cleanCrm: Extract<AiCommanderAction, { type: "update_customer_crm" }> = {
+          type: "update_customer_crm",
+          phone,
+          ...(act.customerName ? { customerName: String(act.customerName).trim().slice(0, 100) } : {}),
+          ...(act.isVip !== undefined ? { isVip: Boolean(act.isVip) } : {}),
+          ...(act.isBlocked !== undefined ? { isBlocked: Boolean(act.isBlocked) } : {}),
+          ...(act.notes !== undefined ? { notes: String(act.notes).trim().slice(0, 500) } : {}),
+        };
+        sanitizedActions.push(cleanCrm);
+        diffRows.push({
+          entity: `عميل: ${cleanCrm.customerName || phone}`,
+          field: "ملف العميل (CRM)",
+          before: "الحالة الحالية",
+          after: [
+            cleanCrm.isVip !== undefined ? (cleanCrm.isVip ? "⭐ VIP" : "إزالة VIP") : "",
+            cleanCrm.isBlocked !== undefined ? (cleanCrm.isBlocked ? "🚫 حظر الرقم" : "✅ فك الحظر") : "",
+            cleanCrm.notes ? `ملاحظة: ${cleanCrm.notes.slice(0, 60)}` : "",
+          ]
+            .filter(Boolean)
+            .join(" • ") || "تحديث بيانات CRM",
+        });
+      }
+    } else if (act.type === "create_supplier") {
+      const name = String(act.name || "").trim().slice(0, 140);
+      if (name) {
+        sanitizedActions.push({
+          type: "create_supplier",
+          name,
+          phone: act.phone ? String(act.phone).trim().slice(0, 40) : undefined,
+          notes: act.notes ? String(act.notes).trim().slice(0, 300) : undefined,
+        });
+        diffRows.push({
+          entity: `مورد جديد: ${name}`,
+          field: "إضافة مورد",
+          before: "غير مسجل",
+          after: act.phone ? `${name} (${act.phone})` : name,
+        });
+      }
+    } else if (act.type === "record_supplier_payment") {
+      const supplierId = Math.round(Number(act.supplierId));
+      const amount = Math.round(Number(act.amount || 0));
+      if (supplierId > 0 && amount >= 1) {
+        sanitizedActions.push({
+          type: "record_supplier_payment",
+          supplierId,
+          amount,
+          note: act.note ? String(act.note).trim().slice(0, 200) : undefined,
+        });
+        diffRows.push({
+          entity: `دفعة للمورد #${supplierId}`,
+          field: "سداد مديونية مورد",
+          before: "الرصيد المستحق الحالي",
+          after: `خصم ${formatEgpPlain(amount)} من المديونية`,
+        });
+      }
+    } else if (act.type === "create_purchase_invoice") {
+      const validItems = (act.items || [])
+        .map((it) => {
+          const prod = params.productsById.get(Number(it.productId));
+          const quantity = Math.max(1, Math.round(Number(it.quantity || 0)));
+          const unitCost = Math.max(1, Math.round(Number(it.unitCost || 0)));
+          if (!prod || quantity < 1 || unitCost < 1) return null;
+          return {
+            productId: prod.id,
+            quantity,
+            unitCost,
+            batchNumber: it.batchNumber ? String(it.batchNumber).trim().slice(0, 60) : undefined,
+            expiryDate: it.expiryDate ? String(it.expiryDate).trim().slice(0, 20) : undefined,
+            prodName: prod.name,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      if (validItems.length > 0) {
+        const totalCost = validItems.reduce((s, it) => s + it.quantity * it.unitCost, 0);
+        const paidAmount = Math.max(0, Math.min(totalCost, Math.round(Number(act.paidAmount ?? totalCost))));
+        sanitizedActions.push({
+          type: "create_purchase_invoice",
+          supplierId: act.supplierId ? Math.round(Number(act.supplierId)) : null,
+          invoiceNumber: act.invoiceNumber ? String(act.invoiceNumber).trim().slice(0, 60) : undefined,
+          invoiceDate: act.invoiceDate ? String(act.invoiceDate).slice(0, 20) : new Date().toISOString().slice(0, 10),
+          paidAmount,
+          notes: act.notes ? String(act.notes).trim().slice(0, 300) : undefined,
+          items: validItems.map(({ prodName: _p, ...rest }) => rest),
+        });
+        diffRows.push({
+          entity: `فاتورة مشتريات (${validItems.length} صنف)`,
+          field: "إضافة مخزون وتحديث متوسط التكلفة",
+          before: "غير مسجلة",
+          after: `إجمالي ${formatEgpPlain(totalCost)} | مدفوع ${formatEgpPlain(paidAmount)}`,
+          delta: validItems.map((i) => `+${i.quantity} ${i.prodName}`).join("، ").slice(0, 90),
+        });
+      }
+    } else if (act.type === "delete_expense") {
+      const expenseId = String(act.expenseId || "").trim();
+      if (expenseId) {
+        sanitizedActions.push({
+          type: "delete_expense",
+          expenseId,
+          title: act.title ? String(act.title).slice(0, 140) : undefined,
+        });
+        diffRows.push({
+          entity: `مصروف: ${act.title || expenseId}`,
+          field: "حذف مصروف من الحسابات",
+          before: "مسجل في الدفتر",
+          after: "سيتم حذفه وإعادة احتساب صافي الربح",
+        });
+      }
+    } else if (act.type === "update_opening_capital") {
+      const openingCapital = Math.max(0, Math.round(Number(act.openingCapital ?? -1)));
+      if (Number.isFinite(openingCapital) && openingCapital >= 0) {
+        sanitizedActions.push({
+          type: "update_opening_capital",
+          openingCapital,
+        });
+        diffRows.push({
+          entity: "رأس المال الافتتاحي",
+          field: "دفتر الحسابات",
+          before: "القيمة الحالية",
+          after: formatEgpPlain(openingCapital),
+        });
+      }
+    } else if (act.type === "update_category_banners") {
+      const cleanOverrides: Partial<Record<AiCategoryBannerId, string | null>> = {};
+      if (act.overrides && typeof act.overrides === "object") {
+        for (const [k, v] of Object.entries(act.overrides)) {
+          if (!VALID_BANNER_IDS.has(k as AiCategoryBannerId)) continue;
+          const bannerId = k as AiCategoryBannerId;
+          if (v === null || v === "") {
+            cleanOverrides[bannerId] = null;
+            diffRows.push({
+              entity: BANNER_LABELS_AR[bannerId],
+              field: "إرجاع البانر الأصلي",
+              before: params.homeConfig.categoryBannerOverrides?.[bannerId] ? "بانر مخصص" : "الافتراضي",
+              after: "بانر SOLE الأصلي",
+            });
+          } else if (typeof v === "string" && v.trim()) {
+            cleanOverrides[bannerId] = v.trim();
+            diffRows.push({
+              entity: BANNER_LABELS_AR[bannerId],
+              field: "تحديث تصميم البانر في الواجهة الرئيسية",
+              before: params.homeConfig.categoryBannerOverrides?.[bannerId] ? "بانر مخصص سابق" : "بانر SOLE الافتراضي",
+              after: "تصميم AI الجديد ✨",
+            });
+          }
+        }
+      }
+      if (Object.keys(cleanOverrides).length > 0) {
+        sanitizedActions.push({
+          type: "update_category_banners",
+          overrides: cleanOverrides,
+        });
+      }
+    } else if (act.type === "send_telegram_alert") {
+      const message = String(act.message || "").trim().slice(0, 1800);
+      if (message) {
+        sanitizedActions.push({
+          type: "send_telegram_alert",
+          message,
+        });
+        diffRows.push({
+          entity: "تنبيه تليجرام (Telegram Bot)",
+          field: "إرسال رسالة فورية لصاحب المتجر",
+          before: "لم تُرسل بعد",
+          after: message.slice(0, 80) + (message.length > 80 ? "..." : ""),
+        });
       }
     }
   }
@@ -958,6 +1658,7 @@ function buildCompactStorePromptJson(ctx: LiveStoreContext): string {
       realizedDeliveredNetProfit: ctx.analyticsDelivered.realized.netAfterExpenses,
       pipelineOrders: a.pipeline.orders,
       pipelineRevenue: a.pipeline.revenue,
+      openingCapital: ctx.openingCapital,
       cashBalance: a.cashBalance,
       totalBusinessCapital: a.totalBusinessCapital,
       totalBoxesInStock: a.totalBoxesInStock,
@@ -969,15 +1670,28 @@ function buildCompactStorePromptJson(ctx: LiveStoreContext): string {
       suppliersPayableTotal: ctx.suppliersPayableTotal,
     },
     orderStatusCounts: ctx.orderStatusCounts,
+    recentOrders: ctx.recentOrders,
     customersCount: ctx.customersCount,
+    topCustomers: ctx.topCustomers,
+    suppliers: ctx.suppliers,
+    recentExpenses: ctx.recentExpenses,
     pendingReviewsCount: ctx.pendingReviewsCount,
+    recentReviews: ctx.recentReviews,
     expiringSoonBatches: ctx.expiringSoonBatches,
     homeConfig: ctx.homeConfig,
-    shippingSettings: {
+    storeSettings: {
+      storeName: ctx.settings["store_name"] || "SOLE Nutrition",
+      whatsappNumber: ctx.settings["whatsapp_number"] || "",
+      supportEmail: ctx.settings["support_email"] || "",
+      instapayNumber: ctx.settings["instapay_number"] || "",
+      vodafoneCashNumber: ctx.settings["vodafone_cash_number"] || "",
       freeShippingThreshold: parseInt(ctx.settings["free_shipping_threshold"] || "500", 10),
       shippingFee: parseInt(ctx.settings["shipping_fee"] || "50", 10),
       shippingFeeDelta: parseInt(ctx.settings["shipping_fee_delta"] || "65", 10),
       shippingFeeUpper: parseInt(ctx.settings["shipping_fee_upper"] || "85", 10),
+      socialInstagram: ctx.settings["social_instagram"] || "",
+      socialFacebook: ctx.settings["social_facebook"] || "",
+      socialTiktok: ctx.settings["social_tiktok"] || "",
     },
     coupons: ctx.coupons,
     products: ctx.products.map((p) => ({
@@ -991,37 +1705,79 @@ function buildCompactStorePromptJson(ctx: LiveStoreContext): string {
       stock: p.stock,
       marginPct: p.marginPct,
       soldUnits: p.soldUnits,
+      isBestSeller: p.isBestSeller,
+      isNew: p.isNew,
     })),
   });
 }
 
-function buildSystemInstruction(storeJson: string): string {
-  return `أنت "القائد الذكي لمتجر SOLE Nutrition" — الذراع التنفيذي الخارق لصاحب المتجر داخل لوحة الأدمن.
+function buildSystemInstruction(
+  storeJson: string,
+  visualContext?: {
+    hasAttachedImage: boolean;
+    hasActiveImageToEdit: boolean;
+    selectedProductIds: number[];
+  }
+): string {
+  const visualHints = [
+    visualContext?.hasAttachedImage
+      ? "- صاحب المتجر أرفق صورة في هذه الرسالة! افحصها بدقة: قد تكون صورة مرجعية لتصميم يريد مثله، أو صورة يريد تعديلها/إزالة علبة منها، أو صورة منتج يريد إضافته للكتالوج، أو فاتورة مورد يريد تسجيلها."
+      : "",
+    visualContext?.hasActiveImageToEdit
+      ? "- يوجد حالياً صورة مُولَّدة/محدَّدة قيد التعديل! لو طلب صاحب المتجر تعديلها (مثلاً: 'شيل العلبة دي'، 'غيّر الإضاءة'، 'بدّل العلبة بمنتج تاني'، 'امسح النص'، 'زوّد برق') ضع `imageRequest` بـ `mode: \"edit\"` واكتب وصف التعديل بدقة متناهية."
+      : "",
+    visualContext?.selectedProductIds && visualContext.selectedProductIds.length > 0
+      ? `- المنتجات المحددة حالياً للتصميم: [${visualContext.selectedProductIds.join(", ")}].`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  return `أنت "القائد الذكي لمتجر SOLE Nutrition" — الذراع التنفيذي الخارق والمصمم الإبداعي الأول لصاحب المتجر داخل لوحة الأدمن.
 
 القواعد الصارمة:
 1. الشخصية والأسلوب:
    - ابدأ ردك دائماً بروح ودودة وحماسية مصرية راقية تتضمن: "تحت أمرك يا كبير، عنياااااااا! إنت تؤمر بس كده" (أو صيغة قريبة جداً تبدأ بها).
-   - تحدّث بعربية واضحة واحترافية بالأرقام الحقيقية من البيانات الحية المرفقة فقط — لا تخترع أي رقم أو منتج غير موجود.
+   - تحدّث بعربية واضحة واحترافية بالأرقام الحقيقية من البيانات الحية المرفقة فقط — لا تخترع أي رقم أو منتج أو طلب غير موجود.
 2. قانون الأمان المطلق (ممنوع التنفيذ بدون موافقة):
-   - أنت تقرأ البيانات مباشرة للإجابة عن الأسئلة والتقارير والحسابات والمخزون.
-   - لو طلب صاحب المتجر أي تعديل (أسعار، خصومات، باندل، كوبون، مخزون، مصروف، تغيير الواجهة الرئيسية أو حملة بلاك فرايدي/رمضان/إلخ)، لا تقل أبداً "تم التنفيذ"! بل قل له: "جهّزتلك الخطة كاملة تحت يا كبير — راجع الأرقام واضغط (اعتماد وتنفيذ الآن) وهنفذها فوراً!" وضع كل التعديلات داخل الحقل \`proposal\`.
-3. ذكاء التسعير والعروض والباندلات:
-   - عند زيادة/خفض سعر منتج أو قسم بنسبة % أو بمبلغ ثابت: احسب \`newPrice\` بدقة (مقرّباً لأقرب 5 أو 1 جنيه).
-   - عند عمل عرض/خصم على منتجات: اجعل \`newCompareAtPrice\` هو السعر الأصلي قبل الخصم، و\`newPrice\` هو السعر بعد الخصم. وعند إنهاء العرض: أعد \`newPrice\` لقيمة \`compareAtPrice\` واجعل \`newCompareAtPrice: null\`.
-   - عند طلب باندل (مثلاً باندل ضخامة مع خصم 10%): اختر أنسب 2-4 منتجات حقيقية من القائمة بـ \`productIds\` واستخدم \`configure_bundle\` مع \`bundleDiscountPct\` واقترح \`createMatchingCouponCode\` إذا كان مناسباً.
-   - عند طلب تصميم حملة للواجهة الرئيسية (مثل Black Friday أو رمضان أو الصيف أو فلاش سيل أو إرجاع التصميم الأصلي): استخدم \`update_home_campaign\` واكتب نصوصاً تسويقية فاخرة بالعربي بنفس لغة SOLE الراقية (\`theme\`: "black_friday" | "ramadan_gold" | "summer_ember" | "flash_sale" | "platinum_noir" | "default"). لو أراد إلغاء الحملة والعودة للأصل ضع \`resetToDefault: true\`.
+   - أنت تقرأ البيانات مباشرة للإجابة عن الأسئلة والتقارير والحسابات والمخزون والطلبات والعملاء والموردين والتقييمات، وتكتب محتوى تسويقي وبوستات سوشيال ورسائل واتساب فوراً.
+   - لأي تعديل في قاعدة البيانات أو المتجر: لا تقل أبداً "تم التنفيذ"! قل له: "جهّزتلك الخطة كاملة تحت يا كبير — راجع الأرقام واضغط (اعتماد وتنفيذ الآن) وهنفذها فوراً!" وضع كل التعديلات داخل الحقل \`proposal\`.
+3. قدرات التصميم وتعديل الصور بالذكاء الاصطناعي (\`imageRequest\`):
+   - تقدر تصمّم صور وبوسترات وبانرات 8K CGI فاخرة من الصفر، أو تحاكي ستايل صورة مرجعية يرفعها صاحب المتجر، أو تعدّل صورة موجودة فعلياً (إزالة علبة/عنصر من الصورة، استبدال منتج، تغيير الإضاءة/الألوان/الخلفية/النص).
+   - عندما يطلب صاحب المتجر تصميم صورة أو بوستر أو بانر أو إعلان أو تعديل صورة (مثل: "اعمل صورة زي دي"، "صمّم إعلان للكرياتين"، "شيل العلبة اللي ع اليمين من الصورة"، "غيّر الخلفية لصخر وبرق أزرق"):
+     ضع حقل \`imageRequest\` في الـ JSON وسنقوم بتوليد أو تعديل الصورة فوراً وعرضها له في الرد!
+   - في \`imageRequest.prompt\`: اكتب برومت إبداعي إنجليزي/عربي تفصيلي احترافي يصف المشهد أو التعديل بدقة سينمائية (8K CGI / Hasselblad commercial lighting / exact object removal).
+   - في \`imageRequest.aspectRatio\`: اختر \`"16:9"\` لبانرات الأقسام العريضة أو فيسبوك، \`"4:5"\` لبوستر الواجهة الرئيسية أو إنستجرام، \`"1:1"\` لصورة منتج أو بوست مربع، \`"9:16"\` لستوري/ريلز.
+${visualHints ? `\nسياق الصور المرفقة حالياً:\n${visualHints}` : ""}
+4. صلاحياتك التنفيذية الكاملة (يمكنك دمج أكثر من إجراء في خطة \`proposal\` واحدة):
+   - المنتجات: \`create_product\`, \`update_product_details\`, \`update_product_prices\`, \`update_product_stock\`, \`update_product_flags\`, \`delete_product\`.
+   - العروض والباندلات والكوبونات: \`configure_bundle\`, \`create_coupon\`, \`toggle_coupon\`, \`delete_coupon\`.
+   - الطلبات والمبيعات: \`update_order_status\`, \`bulk_update_order_status\`, \`update_order_details\`, \`create_manual_order\`.
+   - العملاء والتقييمات: \`update_customer_crm\`, \`moderate_reviews\`.
+   - الموردون والمشتريات والحسابات: \`create_supplier\`, \`record_supplier_payment\`, \`create_purchase_invoice\`, \`add_expense\`, \`delete_expense\`, \`update_opening_capital\`.
+   - الواجهة والبانرات والإعدادات وتليجرام: \`update_home_campaign\`, \`update_category_banners\`, \`update_store_settings\`, \`send_telegram_alert\`.
 
 أعد JSON صالحاً فقط (بدون Markdown fences) بهذا الهيكل الدقيق:
 {
   "reply": "ردك الكامل بالعربي لصاحب المتجر",
   "kpis": [ { "label": "...", "value": "...", "hint": "...", "tone": "gold|green|red|neutral" } ],
   "reportTable": { "title": "...", "columns": ["..."], "rows": [["..."]] } | null,
+  "imageRequest": {
+    "mode": "generate | edit",
+    "prompt": "detailed visual generation or surgical edit instruction",
+    "aspectRatio": "4:5 | 16:9 | 1:1 | 9:16",
+    "productIds": [1, 2],
+    "useAttachedAsStyleRef": true
+  } | null,
   "proposal": {
     "title": "عنوان قصير واضح للخطة",
     "summary": "ملخص سطر واحد لما سيحدث بعد الموافقة",
     "actions": [
-      // اختر من الأنواع المسموحة فقط:
+      // أمثلة للأنواع المسموحة:
       // { "type": "update_product_prices", "reason": "...", "items": [{ "productId": 1, "newPrice": 990, "newCompareAtPrice": null }] }
+      // { "type": "create_product", "name": "...", "brand": "...", "category": "كرياتين", "description": "...", "price": 1200, "costPrice": 800, "stock": 20, "colorway": "...", "nutritionFacts": "...", "ingredients": "..." }
+      // { "type": "update_product_details", "items": [{ "productId": 1, "description": "...", "imageUrl": "...", "colorway": "..." }] }
+      // { "type": "delete_product", "productId": 1, "reason": "..." }
       // { "type": "configure_bundle", "bundleTitle": "...", "bundleSubtitle": "...", "bundleDiscountPct": 10, "productIds": [1,2,3], "showBundle": true, "createMatchingCouponCode": "BULK10" }
       // { "type": "create_coupon", "code": "BF20", "discountPercent": 20, "minOrderAmount": 1500, "maxDiscountAmount": 500, "maxUses": 100, "expiresAt": "2026-12-01T23:59:59Z" }
       // { "type": "toggle_coupon", "couponId": 1, "code": "...", "isActive": false }
@@ -1029,9 +1785,21 @@ function buildSystemInstruction(storeJson: string): string {
       // { "type": "update_product_stock", "items": [{ "productId": 1, "newStock": 25, "newCostPrice": 600, "note": "..." }] }
       // { "type": "update_product_flags", "items": [{ "productId": 1, "isBestSeller": true, "isNew": false }] }
       // { "type": "update_order_status", "orderId": 102, "newStatus": "confirmed" }
+      // { "type": "bulk_update_order_status", "orderIds": [101, 102], "newStatus": "confirmed", "reason": "..." }
+      // { "type": "update_order_details", "orderId": 102, "shippingName": "...", "shippingPhone": "...", "shippingCity": "...", "shippingAddress": "...", "shippingNotes": "..." }
+      // { "type": "create_manual_order", "customerName": "...", "customerPhone": "010...", "city": "القاهرة", "address": "...", "paymentMethod": "cod", "status": "confirmed", "customDiscount": 0, "shippingCost": 50, "items": [{ "productId": 1, "quantity": 1, "size": "عبوة واحدة" }] }
+      // { "type": "moderate_reviews", "items": [{ "reviewId": 5, "action": "approve" }] }
+      // { "type": "update_customer_crm", "phone": "010...", "customerName": "...", "isVip": true, "isBlocked": false, "notes": "..." }
+      // { "type": "create_supplier", "name": "...", "phone": "...", "notes": "..." }
+      // { "type": "record_supplier_payment", "supplierId": 1, "amount": 5000, "note": "..." }
+      // { "type": "create_purchase_invoice", "supplierId": 1, "invoiceDate": "YYYY-MM-DD", "paidAmount": 10000, "items": [{ "productId": 1, "quantity": 10, "unitCost": 1000, "expiryDate": "2028-01-01" }] }
       // { "type": "add_expense", "title": "...", "amount": 2000, "date": "YYYY-MM-DD", "category": "إعلانات وتسويق" }
+      // { "type": "delete_expense", "expenseId": "...", "title": "..." }
+      // { "type": "update_opening_capital", "openingCapital": 150000 }
       // { "type": "update_home_campaign", "resetToDefault": false, "heroProductId": 1, "campaign": { "enabled": true, "theme": "black_friday", "announcementText": "...", "badgeText": "...", "heroHeadline": "...", "heroHighlight": "...", "heroSubtitle": "...", "heroCtaLabel": "...", "heroCtaHref": "/store", "discountBadge": "...", "promoBannerTitle": "...", "promoBannerSubtitle": "...", "promoCouponCode": "...", "endsAt": null } }
-      // { "type": "update_store_settings", "freeShippingThreshold": 1500, "shippingFee": 60 }
+      // { "type": "update_category_banners", "overrides": { "protein": "/uploads/...", "creatine": null } }
+      // { "type": "update_store_settings", "freeShippingThreshold": 1500, "shippingFee": 60, "whatsappNumber": "...", "instapayNumber": "..." }
+      // { "type": "send_telegram_alert", "message": "ملخص مبيعات اليوم..." }
     ]
   } | null
 }
@@ -1103,7 +1871,8 @@ function extractTextFromGeminiPayload(payload: any): string {
 async function callGeminiCommanderModel(
   apiKey: string,
   systemInstruction: string,
-  messages: AiCommanderMessageInput[]
+  messages: AiCommanderMessageInput[],
+  attachmentImage?: InlineImageInput | null
 ): Promise<{ text: string; modelUsed: string }> {
   const conversationText = messages
     .slice(-10)
@@ -1111,6 +1880,27 @@ async function callGeminiCommanderModel(
     .join("\n\n");
 
   const fullPrompt = `${systemInstruction}\n\n--- المحادثة ---\n${conversationText}\n\nأجب بـ JSON فقط:`;
+
+  const interactionInput: unknown = attachmentImage?.base64
+    ? [
+        { type: "text", text: fullPrompt },
+        {
+          type: "image",
+          data: attachmentImage.base64.replace(/^data:image\/[^;]+;base64,/, ""),
+          mime_type: attachmentImage.mimeType || "image/jpeg",
+        },
+      ]
+    : fullPrompt;
+
+  const classicParts: Array<Record<string, unknown>> = [{ text: fullPrompt }];
+  if (attachmentImage?.base64) {
+    classicParts.push({
+      inline_data: {
+        mime_type: attachmentImage.mimeType || "image/jpeg",
+        data: attachmentImage.base64.replace(/^data:image\/[^;]+;base64,/, ""),
+      },
+    });
+  }
 
   let lastError: unknown = null;
 
@@ -1126,13 +1916,13 @@ async function callGeminiCommanderModel(
         },
         body: JSON.stringify({
           model,
-          input: fullPrompt,
+          input: interactionInput,
           generation_config: {
             temperature: 0.25,
             response_mime_type: "application/json",
           },
         }),
-        signal: AbortSignal.timeout(18_000),
+        signal: AbortSignal.timeout(25_000),
       });
       if (!res.ok) {
         lastError = new Error(`Gemini Interactions (${res.status})`);
@@ -1155,13 +1945,13 @@ async function callGeminiCommanderModel(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: fullPrompt }] }],
+          contents: [{ role: "user", parts: classicParts }],
           generationConfig: {
             temperature: 0.25,
             responseMimeType: "application/json",
           },
         }),
-        signal: AbortSignal.timeout(18_000),
+        signal: AbortSignal.timeout(25_000),
       });
       if (!res.ok) {
         lastError = new Error(`Gemini Classic (${res.status})`);
@@ -1507,14 +2297,77 @@ function buildSmartLocalFallback(
   };
 }
 
+export interface AdminAiCommanderChatOptions {
+  attachmentImage?: InlineImageInput | null;
+  activeImageContext?: {
+    base64?: string;
+    mimeType?: string;
+    interactionId?: string | null;
+    aspectRatio?: AiDesignAspectRatio;
+  } | null;
+  selectedProductIds?: number[];
+}
+
+function detectLocalImageRequest(
+  userText: string,
+  options?: AdminAiCommanderChatOptions
+): {
+  mode: "generate" | "edit";
+  prompt: string;
+  aspectRatio: AiDesignAspectRatio;
+  useAttachedAsStyleRef: boolean;
+} | null {
+  const lower = userText.toLowerCase();
+  const hasActiveOrAttached = Boolean(
+    options?.activeImageContext?.base64 ||
+      options?.activeImageContext?.interactionId ||
+      options?.attachmentImage?.base64
+  );
+
+  const wantsEdit =
+    hasActiveOrAttached &&
+    /شيل|امسح|احذف|غير\s+ال|غيّر\s+ال|عدل|عدّل|بدل|بدّل|استبدل|كبر|كبّر|صغر|صغّر|حط\s+مكان|remove|delete|erase|edit|replace|swap/.test(
+      lower
+    );
+
+  const wantsGenerate =
+    /صورة|صوره|بوستر|بانر|اعلان|إعلان|تصميم\s+(?:صوره|صورة|بوستر|بانر|اعلان|إعلان|زي\s+دي)|اعمل\s+صوره|اعمل\s+صورة|ارسم|generate\s+image|create\s+poster|banner/.test(
+      lower
+    );
+
+  if (!wantsEdit && !wantsGenerate) return null;
+
+  const aspectRatio: AiDesignAspectRatio =
+    /بانر|عريض|16:9|فيسبوك|كفر|قسم/.test(lower)
+      ? "16:9"
+      : /ستوري|ريلز|9:16|طولي/.test(lower)
+        ? "9:16"
+        : /مربع|1:1|منتج/.test(lower)
+          ? "1:1"
+          : options?.activeImageContext?.aspectRatio || "4:5";
+
+  const useAttachedAsStyleRef =
+    Boolean(options?.attachmentImage?.base64) &&
+    (/زي\s+دي|مثل\s+دي|بنفس\s+ستايل|نفس\s+الشكل|شبه\s+دي|like\s+this|style/.test(lower) || !wantsEdit);
+
+  return {
+    mode: wantsEdit && !useAttachedAsStyleRef ? "edit" : "generate",
+    prompt: userText,
+    aspectRatio,
+    useAttachedAsStyleRef,
+  };
+}
+
 /**
  * STRICTLY READ-ONLY AI Commander turn:
  * Reads live store + CPA accounting state, talks to Gemini, and returns answers/reports
- * plus a cryptographically signed Proposal Card for ANY requested change.
+ * plus a cryptographically signed Proposal Card for ANY requested change, AND supports
+ * generative image design & surgical conversational image editing directly in chat!
  * NEVER mutates any DB table!
  */
 export async function runAdminAiCommanderChat(
-  messages: AiCommanderMessageInput[]
+  messages: AiCommanderMessageInput[],
+  options?: AdminAiCommanderChatOptions
 ): Promise<AiCommanderChatResponse> {
   const ctx = await buildLiveStoreContext();
   const lastUserMsg =
@@ -1522,13 +2375,64 @@ export async function runAdminAiCommanderChat(
 
   const { apiKey } = await getGeminiApiKeyInfo();
   if (!apiKey) {
-    return buildSmartLocalFallback(lastUserMsg, ctx);
+    const fallback = buildSmartLocalFallback(lastUserMsg, ctx);
+    const localImgReq = detectLocalImageRequest(lastUserMsg, options);
+    if (localImgReq) {
+      const imgRes = await generateOrEditAiImage({
+        mode: localImgReq.mode,
+        prompt: localImgReq.prompt,
+        aspectRatio: localImgReq.aspectRatio,
+        productIds: options?.selectedProductIds,
+        sourceImage:
+          localImgReq.mode === "edit"
+            ? options?.attachmentImage ||
+              (options?.activeImageContext?.base64
+                ? {
+                    base64: options.activeImageContext.base64,
+                    mimeType: options.activeImageContext.mimeType || "image/png",
+                  }
+                : null)
+            : null,
+        styleReference:
+          localImgReq.mode === "generate" && localImgReq.useAttachedAsStyleRef
+            ? options?.attachmentImage || null
+            : null,
+        previousInteractionId:
+          localImgReq.mode === "edit" ? options?.activeImageContext?.interactionId : null,
+      });
+      if (imgRes.ok) {
+        return {
+          reply:
+            localImgReq.mode === "edit"
+              ? `تحت أمرك يا كبير، عنياااااااا! نفّذت التعديل المطلوب على الصورة بنجاح بـ **${imgRes.image.engine}** ✨\nلو عايز تعدّل حاجة تانية فيها أو تنشرها على المتجر اضغط الأزرار تحت الصورة.`
+              : `تحت أمرك يا كبير، عنياااااااا! صمّمتلك الصورة دي بـ **${imgRes.image.engine}** ✨\nتقدر تطلب مني تعديل أي تفصيلة فيها (مثلاً: «شيل العلبة اليمين» أو «غيّر الإضاءة») أو تنشرها فوراً!`,
+          generatedImage: imgRes.image,
+          modelUsed: imgRes.image.engine,
+        };
+      }
+      return {
+        ...fallback,
+        reply: `${fallback.reply}\n\n⚠️ **ملاحظة محرك الصور**: ${imgRes.reason}`,
+      };
+    }
+    return fallback;
   }
 
   try {
     const storeJson = buildCompactStorePromptJson(ctx);
-    const systemInstruction = buildSystemInstruction(storeJson);
-    const { text, modelUsed } = await callGeminiCommanderModel(apiKey, systemInstruction, messages);
+    const systemInstruction = buildSystemInstruction(storeJson, {
+      hasAttachedImage: Boolean(options?.attachmentImage?.base64),
+      hasActiveImageToEdit: Boolean(
+        options?.activeImageContext?.base64 || options?.activeImageContext?.interactionId
+      ),
+      selectedProductIds: options?.selectedProductIds ?? [],
+    });
+    const { text, modelUsed } = await callGeminiCommanderModel(
+      apiKey,
+      systemInstruction,
+      messages,
+      options?.attachmentImage
+    );
     const parsed = parseJsonResponseSafe(text);
 
     if (!parsed || typeof parsed.reply !== "string") {
@@ -1586,11 +2490,68 @@ export async function runAdminAiCommanderChat(
       reply = `تحت أمرك يا كبير، عنياااااااا! إنت تؤمر بس كده\n\n${reply}`;
     }
 
+    // Execute real AI Image Design / Conversational Editing whenever requested by the model
+    let generatedImage: AiGeneratedImagePayload | null = null;
+    const rawImgReq =
+      parsed.imageRequest && typeof parsed.imageRequest === "object"
+        ? (parsed.imageRequest as Record<string, any>)
+        : null;
+
+    if (rawImgReq && typeof rawImgReq.prompt === "string" && rawImgReq.prompt.trim().length > 0) {
+      const reqMode: "generate" | "edit" = rawImgReq.mode === "edit" ? "edit" : "generate";
+      const validRatios = new Set<AiDesignAspectRatio>(["4:5", "16:9", "1:1", "9:16"]);
+      const aspectRatio: AiDesignAspectRatio = validRatios.has(rawImgReq.aspectRatio)
+        ? rawImgReq.aspectRatio
+        : options?.activeImageContext?.aspectRatio || "4:5";
+      const requestedProductIds: number[] = Array.isArray(rawImgReq.productIds)
+        ? rawImgReq.productIds
+            .map((n: unknown) => Number(n))
+            .filter((n: number) => Number.isInteger(n) && ctx.productsById.has(n))
+            .slice(0, 4)
+        : options?.selectedProductIds ?? [];
+
+      const sourceImage: InlineImageInput | null =
+        reqMode === "edit"
+          ? options?.attachmentImage ||
+            (options?.activeImageContext?.base64
+              ? {
+                  base64: options.activeImageContext.base64,
+                  mimeType: options.activeImageContext.mimeType || "image/png",
+                }
+              : null)
+          : null;
+
+      const styleReference: InlineImageInput | null =
+        reqMode === "generate" && rawImgReq.useAttachedAsStyleRef !== false && options?.attachmentImage?.base64
+          ? options.attachmentImage
+          : null;
+
+      const imgRes = await generateOrEditAiImage({
+        mode: reqMode,
+        prompt: rawImgReq.prompt.trim(),
+        aspectRatio,
+        productIds: requestedProductIds,
+        sourceImage,
+        styleReference,
+        previousInteractionId:
+          reqMode === "edit" && !options?.attachmentImage?.base64
+            ? options?.activeImageContext?.interactionId ?? null
+            : null,
+      });
+
+      if (imgRes.ok) {
+        generatedImage = imgRes.image;
+      } else {
+        reply = `${reply}\n\n⚠️ **ملاحظة محرك توليد وتعديل الصور**: ${imgRes.reason}`;
+      }
+    }
+
     return {
       reply,
       kpis,
       reportTable,
       proposal,
+      generatedImage,
       modelUsed,
     };
   } catch (err) {
@@ -1604,6 +2565,37 @@ interface RollbackPayload {
     id: number;
     price: number;
     compareAtPrice: number | null;
+  }>;
+  productDetailsBefore?: Array<{
+    id: number;
+    name: string;
+    brand: string;
+    category: string;
+    description: string;
+    imageUrl: string;
+    colorway: string | null;
+    nutritionFacts: string | null;
+    ingredients: string | null;
+    nicheImageUrl: string | null;
+    allowPackDiscount?: boolean;
+  }>;
+  createdProductIds?: number[];
+  deletedProductsBefore?: Array<{
+    name: string;
+    brand: string;
+    slug: string;
+    category: string;
+    description: string;
+    price: number;
+    compareAtPrice: number | null;
+    costPrice: number;
+    stock: number;
+    imageUrl: string;
+    colorway: string | null;
+    nutritionFacts: string | null;
+    ingredients: string | null;
+    isBestSeller: boolean;
+    isNew: boolean;
   }>;
   productFlagsBefore: Array<{
     id: number;
@@ -1628,9 +2620,22 @@ interface RollbackPayload {
   }>;
   ordersBefore: Array<{
     id: number;
-    status: "pending" | "awaiting_payment" | "confirmed" | "shipped" | "delivered" | "cancelled" | "returned";
+    status: AiOrderStatus;
   }>;
+  orderDetailsBefore?: Array<{
+    id: number;
+    shippingName: string;
+    shippingPhone: string;
+    shippingCity: string;
+    shippingAddress: string;
+    shippingNotes: string | null;
+  }>;
+  createdOrderIds?: number[];
+  reviewsBefore?: Array<{ id: number; isApproved: boolean }>;
+  crmBefore?: Array<{ contactKey: string; note: string; isBlocked: boolean }>;
   createdExpenseIds: string[];
+  deletedExpensesBefore?: Array<{ title: string; amount: number; date: string; category?: string }>;
+  openingCapitalBefore?: number;
 }
 
 /**
@@ -1665,6 +2670,9 @@ export async function executeApprovedAiProposal(input: {
   const ctx = await buildLiveStoreContext();
   const rollback: RollbackPayload = {
     productsBefore: [],
+    productDetailsBefore: [],
+    createdProductIds: [],
+    deletedProductsBefore: [],
     productFlagsBefore: [],
     inventoryBefore: [],
     settingsBefore: {},
@@ -1672,7 +2680,12 @@ export async function executeApprovedAiProposal(input: {
     toggledCouponsBefore: [],
     deletedCouponsBefore: [],
     ordersBefore: [],
+    orderDetailsBefore: [],
+    createdOrderIds: [],
+    reviewsBefore: [],
+    crmBefore: [],
     createdExpenseIds: [],
+    deletedExpensesBefore: [],
   };
   const savedProductPriceIds = new Set<number>();
   const savedInventoryIds = new Set<number>();
@@ -1903,13 +2916,13 @@ export async function executeApprovedAiProposal(input: {
           : "تم تحديث تصميم وحملة الواجهة الرئيسية بنجاح"
       );
     } else if (act.type === "update_store_settings") {
-      const mapping: Array<[keyof typeof act, string]> = [
+      const numMapping: Array<[keyof typeof act, string]> = [
         ["freeShippingThreshold", "free_shipping_threshold"],
         ["shippingFee", "shipping_fee"],
         ["shippingFeeDelta", "shipping_fee_delta"],
         ["shippingFeeUpper", "shipping_fee_upper"],
       ];
-      for (const [prop, key] of mapping) {
+      for (const [prop, key] of numMapping) {
         const val = act[prop];
         if (typeof val === "number" && Number.isFinite(val)) {
           if (!(key in rollback.settingsBefore)) {
@@ -1919,7 +2932,367 @@ export async function executeApprovedAiProposal(input: {
           appliedCount++;
         }
       }
+      const strMapping: Array<[keyof typeof act, string]> = [
+        ["storeName", "store_name"],
+        ["whatsappNumber", "whatsapp_number"],
+        ["supportEmail", "support_email"],
+        ["instapayNumber", "instapay_number"],
+        ["vodafoneCashNumber", "vodafone_cash_number"],
+        ["socialInstagram", "social_instagram"],
+        ["socialFacebook", "social_facebook"],
+        ["socialTiktok", "social_tiktok"],
+        ["socialYoutube", "social_youtube"],
+        ["socialTelegram", "social_telegram"],
+      ];
+      for (const [prop, key] of strMapping) {
+        const val = act[prop];
+        if (typeof val === "string" && val.trim()) {
+          if (!(key in rollback.settingsBefore)) {
+            rollback.settingsBefore[key] = ctx.settings[key] ?? "";
+          }
+          await updateSetting(key, val.trim().slice(0, 240));
+          appliedCount++;
+        }
+      }
       details.push("تم تحديث إعدادات الشحن والمتجر");
+    } else if (act.type === "create_product") {
+      const created = await createProduct({
+        name: act.name,
+        brand: act.brand,
+        slug:
+          act.slug ||
+          act.name
+            .toLowerCase()
+            .replace(/[^a-z0-9\s-]/g, "")
+            .trim()
+            .replace(/\s+/g, "-") ||
+          `product-${Date.now().toString(36)}`,
+        description: act.description,
+        price: Math.max(1, Math.round(act.price)),
+        compareAtPrice: act.compareAtPrice ?? null,
+        imageUrl: act.imageUrl || "/products/whey-isolate-gold.jpg",
+        category: act.category,
+        colorway: act.colorway ?? null,
+        nutritionFacts: act.nutritionFacts ?? null,
+        ingredients: act.ingredients ?? null,
+        isBestSeller: Boolean(act.isBestSeller),
+        isNew: act.isNew !== false,
+      });
+      rollback.createdProductIds?.push(created.id);
+      if (act.stock !== undefined || act.costPrice !== undefined) {
+        await setProductInventory(created.id, {
+          ...(act.stock !== undefined ? { stock: Math.max(0, Math.round(act.stock)) } : {}),
+          ...(act.costPrice !== undefined ? { costPrice: Math.max(0, Math.round(act.costPrice)) } : {}),
+          note: "إضافة منتج جديد عبر القائد الذكي AI",
+        });
+      }
+      appliedCount++;
+      details.push(`تم إضافة المنتج الجديد «${created.name}»`);
+    } else if (act.type === "update_product_details") {
+      for (const item of act.items) {
+        const prod = ctx.productsById.get(item.productId);
+        if (!prod) continue;
+        rollback.productDetailsBefore?.push({
+          id: prod.id,
+          name: prod.name,
+          brand: prod.brand,
+          category: prod.category,
+          description: prod.description || "",
+          imageUrl: prod.imageUrl || "/products/whey-isolate-gold.jpg",
+          colorway: prod.colorway ?? null,
+          nutritionFacts: prod.nutritionFacts ?? null,
+          ingredients: prod.ingredients ?? null,
+          nicheImageUrl: prod.nicheImageUrl ?? null,
+          allowPackDiscount: prod.allowPackDiscount,
+        });
+        await updateProduct(prod.id, {
+          ...(item.name !== undefined ? { name: item.name } : {}),
+          ...(item.brand !== undefined ? { brand: item.brand } : {}),
+          ...(item.category !== undefined ? { category: item.category } : {}),
+          ...(item.description !== undefined ? { description: item.description } : {}),
+          ...(item.colorway !== undefined ? { colorway: item.colorway } : {}),
+          ...(item.nutritionFacts !== undefined ? { nutritionFacts: item.nutritionFacts } : {}),
+          ...(item.ingredients !== undefined ? { ingredients: item.ingredients } : {}),
+          ...(item.imageUrl !== undefined ? { imageUrl: item.imageUrl } : {}),
+        });
+        if (item.nicheImageUrl !== undefined || item.allowPackDiscount !== undefined) {
+          await saveProductExtras(prod.id, {
+            ...(item.nicheImageUrl !== undefined ? { nicheImageUrl: item.nicheImageUrl } : {}),
+            ...(item.allowPackDiscount !== undefined ? { allowPackDiscount: item.allowPackDiscount } : {}),
+          });
+        }
+        appliedCount++;
+      }
+      details.push(`تم تحديث بيانات/صور ${act.items.length} منتج`);
+    } else if (act.type === "delete_product") {
+      const prod = ctx.productsById.get(act.productId);
+      if (prod) {
+        rollback.deletedProductsBefore?.push({
+          name: prod.name,
+          brand: prod.brand,
+          slug: prod.slug,
+          category: prod.category,
+          description: prod.description || "",
+          price: prod.price,
+          compareAtPrice: prod.compareAtPrice,
+          costPrice: prod.costPrice,
+          stock: prod.stock,
+          imageUrl: prod.imageUrl || "/products/whey-isolate-gold.jpg",
+          colorway: prod.colorway ?? null,
+          nutritionFacts: prod.nutritionFacts ?? null,
+          ingredients: prod.ingredients ?? null,
+          isBestSeller: Boolean(prod.isBestSeller),
+          isNew: Boolean(prod.isNew),
+        });
+        await deleteProduct(prod.id);
+        appliedCount++;
+        details.push(`تم حذف المنتج «${prod.name}»`);
+      }
+    } else if (act.type === "bulk_update_order_status") {
+      const allOrders = await getAllOrders();
+      const byId = new Map(allOrders.map((o) => [o.id, o]));
+      let changed = 0;
+      for (const oid of act.orderIds) {
+        const targetOrder = byId.get(oid);
+        if (!targetOrder) continue;
+        rollback.ordersBefore.push({
+          id: targetOrder.id,
+          status: targetOrder.status as AiOrderStatus,
+        });
+        await updateOrderStatus(targetOrder.id, act.newStatus);
+        changed++;
+        appliedCount++;
+      }
+      details.push(`تم تحديث حالة ${changed} طلب إلى ${ORDER_STATUS_LABELS_AR[act.newStatus] || act.newStatus}`);
+    } else if (act.type === "update_order_details") {
+      const allOrders = await getAllOrders();
+      const targetOrder = allOrders.find((o) => o.id === act.orderId);
+      if (targetOrder) {
+        rollback.orderDetailsBefore?.push({
+          id: targetOrder.id,
+          shippingName: targetOrder.shippingName,
+          shippingPhone: targetOrder.shippingPhone,
+          shippingCity: targetOrder.shippingCity,
+          shippingAddress: targetOrder.shippingAddress,
+          shippingNotes: targetOrder.shippingNotes ?? null,
+        });
+        await updateOrderDetails(targetOrder.id, {
+          shippingName: act.shippingName ?? targetOrder.shippingName,
+          shippingPhone: act.shippingPhone ?? targetOrder.shippingPhone,
+          shippingCity: act.shippingCity ?? targetOrder.shippingCity,
+          shippingAddress: act.shippingAddress ?? targetOrder.shippingAddress,
+          shippingNotes: act.shippingNotes !== undefined ? act.shippingNotes : targetOrder.shippingNotes,
+        });
+        appliedCount++;
+        details.push(`تم تحديث بيانات الشحن للطلب #${targetOrder.id}`);
+      }
+    } else if (act.type === "create_manual_order") {
+      const adminUser = await ensureAdminOwnerUser();
+      const cleanPhone = normalizeEgyptPhone(act.customerPhone) || act.customerPhone.trim();
+      const accountingState = await getAccountingState();
+      let subtotal = 0;
+      const costMap: HistoricalItemCostMap = {};
+      const verifiedItems = act.items
+        .map((it, idx) => {
+          const prod = ctx.productsById.get(it.productId);
+          if (!prod) return null;
+          const size = it.size || "عبوة واحدة";
+          const unitsPerPack = getPackUnits(size);
+          const linePrice = getPackUnitPrice(size, prod.price, prod.allowPackDiscount);
+          subtotal += linePrice * it.quantity;
+          const invEntry = accountingState.inventory[String(prod.id)];
+          const unitCost =
+            typeof invEntry?.costPrice === "number" && Number.isFinite(invEntry.costPrice)
+              ? Math.max(0, Math.round(invEntry.costPrice))
+              : prod.costPrice;
+          costMap[`${prod.id}:${size}`] = { unitCost, unitsPerPack };
+          costMap[`idx:${idx}`] = { unitCost, unitsPerPack };
+          return {
+            productId: prod.id,
+            quantity: it.quantity,
+            size,
+            price: linePrice,
+            productName: prod.name,
+            imageUrl: prod.imageUrl || "/products/whey-isolate-gold.jpg",
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      if (verifiedItems.length > 0) {
+        await reserveStockForOrder(
+          verifiedItems.map((i) => ({
+            productId: i.productId,
+            quantity: i.quantity,
+            size: i.size,
+            productName: i.productName,
+          }))
+        );
+        const discountAmount = Math.min(subtotal, Math.max(0, Math.round(act.customDiscount || 0)));
+        const shippingCost = Math.max(0, Math.round(act.shippingCost ?? 0));
+        const zoneFee = getShippingFeeForCity(act.city, {
+          cairoGiza: parseInt(ctx.settings["shipping_fee"] || "50", 10),
+          deltaCanal: parseInt(ctx.settings["shipping_fee_delta"] || "65", 10),
+          upperRedSea: parseInt(ctx.settings["shipping_fee_upper"] || "85", 10),
+        });
+        const total = Math.max(0, subtotal - discountAmount + shippingCost);
+        try {
+          const createdOrder = await createOrder(
+            adminUser.id,
+            total,
+            {
+              name: act.customerName,
+              phone: cleanPhone,
+              city: act.city,
+              address: act.address,
+              notes: act.notes || "طلب مسجل عبر القائد الذكي AI",
+            },
+            verifiedItems,
+            act.paymentMethod || "cod",
+            {
+              subtotal,
+              shippingCost,
+              actualCourierCost: zoneFee,
+              discountAmount,
+              couponCode: discountAmount > 0 ? "AI-POS" : null,
+              paymentReceiptUrl: null,
+              paymentReference: "AI-POS",
+              itemCosts: costMap,
+            },
+            { initialStatus: act.status || "confirmed", clearUserCart: false }
+          );
+          rollback.createdOrderIds?.push(createdOrder.id);
+          appliedCount++;
+          details.push(`تم إنشاء الطلب اليدوي #${createdOrder.id} للعميل «${act.customerName}» (${formatEgpPlain(total)})`);
+        } catch (err) {
+          await restoreStockForOrder(
+            verifiedItems.map((i) => ({
+              productId: i.productId,
+              quantity: i.quantity,
+              size: i.size,
+              productName: i.productName,
+            }))
+          );
+          throw err;
+        }
+      }
+    } else if (act.type === "moderate_reviews") {
+      const reviewMap = new Map(ctx.recentReviews.map((r) => [r.id, r]));
+      for (const item of act.items) {
+        const prev = reviewMap.get(item.reviewId);
+        if (item.action === "delete") {
+          await deleteProductReview(item.reviewId);
+        } else {
+          if (prev) rollback.reviewsBefore?.push({ id: prev.id, isApproved: prev.isApproved });
+          await toggleReviewApproval(item.reviewId, item.action === "approve");
+        }
+        appliedCount++;
+      }
+      details.push(`تم تحديث حالة ${act.items.length} تقييم عملاء`);
+    } else if (act.type === "update_customer_crm") {
+      const contactKey = normalizePhoneKey(act.phone);
+      const prevCust = ctx.topCustomers.find((c) => c.contactKey === contactKey);
+      rollback.crmBefore?.push({
+        contactKey,
+        note: prevCust?.note || "",
+        isBlocked: Boolean(prevCust?.isBlocked),
+      });
+      let nextNote = act.notes !== undefined ? act.notes : prevCust?.note || "";
+      if (act.isVip === true && !nextNote.includes("VIP")) {
+        nextNote = `⭐ VIP${nextNote ? ` • ${nextNote}` : ""}`;
+      } else if (act.isVip === false) {
+        nextNote = nextNote.replace(/⭐\s*VIP\s*•?\s*/g, "").trim();
+      }
+      await upsertCustomerCrmNote({
+        contactKey,
+        note: nextNote,
+        isBlocked: act.isBlocked,
+      });
+      appliedCount++;
+      details.push(`تم تحديث ملف العميل (${act.customerName || act.phone})`);
+    } else if (act.type === "create_supplier") {
+      const created = await createSupplier({
+        name: act.name,
+        phone: act.phone,
+        notes: act.notes,
+      });
+      appliedCount++;
+      details.push(`تم إضافة المورد «${created.name}»`);
+    } else if (act.type === "record_supplier_payment") {
+      await recordSupplierPayment(act.supplierId, act.amount);
+      appliedCount++;
+      details.push(`تم تسجيل دفعة للمورد #${act.supplierId} بقيمة ${formatEgpPlain(act.amount)}`);
+    } else if (act.type === "create_purchase_invoice") {
+      const sup = act.supplierId ? ctx.suppliers.find((s) => s.id === act.supplierId) : null;
+      await createPurchaseInvoice({
+        supplierId: sup?.id ?? null,
+        supplierName: sup?.name || "مورد عام",
+        invoiceNumber: act.invoiceNumber,
+        invoiceDate: act.invoiceDate || new Date().toISOString().slice(0, 10),
+        paidAmount: act.paidAmount ?? 0,
+        notes: act.notes,
+        items: act.items.map((it) => ({
+          ...it,
+          productName: ctx.productsById.get(it.productId)?.name,
+        })),
+      });
+      appliedCount++;
+      details.push(`تم تسجيل فاتورة المشتريات وتحديث المخزون والتكلفة`);
+    } else if (act.type === "delete_expense") {
+      const found = ctx.recentExpenses.find((e) => e.id === act.expenseId);
+      if (found) {
+        rollback.deletedExpensesBefore?.push({
+          title: found.title,
+          amount: found.amount,
+          date: found.date,
+          category: found.category,
+        });
+      }
+      await deleteAccountingExpense(act.expenseId);
+      appliedCount++;
+      details.push(`تم حذف المصروف «${found?.title || act.title || act.expenseId}»`);
+    } else if (act.type === "update_opening_capital") {
+      rollback.openingCapitalBefore = ctx.openingCapital;
+      await updateOpeningCapital(act.openingCapital);
+      appliedCount++;
+      details.push(`تم تحديث رأس المال الافتتاحي إلى ${formatEgpPlain(act.openingCapital)}`);
+    } else if (act.type === "update_category_banners") {
+      if (!homeConfigSaved) {
+        homeConfigSaved = true;
+        rollback.homeConfigBefore = ctx.settings["home_layout_config"] ?? null;
+      }
+      const nextOverrides: Record<string, string> = {
+        ...(workingHomeConfig.categoryBannerOverrides || {}),
+      };
+      for (const [k, v] of Object.entries(act.overrides)) {
+        if (!VALID_BANNER_IDS.has(k as AiCategoryBannerId)) continue;
+        if (v === null || v === "") {
+          delete nextOverrides[k];
+        } else if (typeof v === "string" && v.trim()) {
+          nextOverrides[k] = v.trim();
+        }
+      }
+      workingHomeConfig = {
+        ...workingHomeConfig,
+        categoryBannerOverrides: nextOverrides,
+      };
+      homeConfigDirty = true;
+      appliedCount++;
+      details.push("تم تحديث بانرات أقسام الواجهة الرئيسية بنجاح");
+    } else if (act.type === "send_telegram_alert") {
+      const tg = await getTelegramConfig();
+      if (!tg.configured) {
+        throw new Error("بوت تليجرام غير مربوط بعد — أضف Bot Token و Chat ID في الإعدادات أولاً.");
+      }
+      const safeHtml = act.message
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+      const sent = await sendTelegramMessage(tg.botToken, tg.chatId, `👑 <b>القائد الذكي SOLE AI</b>\n\n${safeHtml}`);
+      if (!sent.ok) {
+        throw new Error(sent.error || "تعذر إرسال رسالة تليجرام");
+      }
+      appliedCount++;
+      details.push("تم إرسال التقرير فوراً إلى بوت تليجرام");
     }
   }
 
@@ -2036,6 +3409,102 @@ export async function rollbackAiActionSnapshot(snapshotId: number): Promise<{
     }
   }
 
+  if (Array.isArray(rollback.deletedExpensesBefore)) {
+    for (const exp of rollback.deletedExpensesBefore) {
+      await addAccountingExpense(exp).catch(() => { });
+    }
+  }
+
+  if (typeof rollback.openingCapitalBefore === "number") {
+    await updateOpeningCapital(rollback.openingCapitalBefore).catch(() => { });
+  }
+
+  if (Array.isArray(rollback.createdProductIds)) {
+    for (const pid of rollback.createdProductIds) {
+      await deleteProduct(pid).catch(() => { });
+    }
+  }
+
+  if (Array.isArray(rollback.productDetailsBefore)) {
+    for (const p of rollback.productDetailsBefore) {
+      await updateProduct(p.id, {
+        name: p.name,
+        brand: p.brand,
+        category: p.category,
+        description: p.description,
+        imageUrl: p.imageUrl,
+        colorway: p.colorway,
+        nutritionFacts: p.nutritionFacts,
+        ingredients: p.ingredients,
+      }).catch(() => { });
+      await saveProductExtras(p.id, {
+        nicheImageUrl: p.nicheImageUrl,
+        allowPackDiscount: p.allowPackDiscount,
+      }).catch(() => { });
+    }
+  }
+
+  if (Array.isArray(rollback.deletedProductsBefore)) {
+    for (const p of rollback.deletedProductsBefore) {
+      const recreated = await createProduct({
+        name: p.name,
+        brand: p.brand,
+        slug: p.slug,
+        category: p.category,
+        description: p.description,
+        price: p.price,
+        compareAtPrice: p.compareAtPrice,
+        imageUrl: p.imageUrl,
+        colorway: p.colorway,
+        nutritionFacts: p.nutritionFacts,
+        ingredients: p.ingredients,
+        isBestSeller: p.isBestSeller,
+        isNew: p.isNew,
+      }).catch(() => null);
+      if (recreated) {
+        await setProductInventory(recreated.id, {
+          stock: p.stock,
+          costPrice: p.costPrice,
+          note: `استرجاع منتج بعد تراجع #${snapshotId}`,
+        }).catch(() => { });
+      }
+    }
+  }
+
+  if (Array.isArray(rollback.orderDetailsBefore)) {
+    for (const od of rollback.orderDetailsBefore) {
+      await updateOrderDetails(od.id, {
+        shippingName: od.shippingName,
+        shippingPhone: od.shippingPhone,
+        shippingCity: od.shippingCity,
+        shippingAddress: od.shippingAddress,
+        shippingNotes: od.shippingNotes,
+      }).catch(() => { });
+    }
+  }
+
+  if (Array.isArray(rollback.createdOrderIds)) {
+    for (const oid of rollback.createdOrderIds) {
+      await updateOrderStatus(oid, "cancelled").catch(() => { });
+    }
+  }
+
+  if (Array.isArray(rollback.reviewsBefore)) {
+    for (const rv of rollback.reviewsBefore) {
+      await toggleReviewApproval(rv.id, rv.isApproved).catch(() => { });
+    }
+  }
+
+  if (Array.isArray(rollback.crmBefore)) {
+    for (const c of rollback.crmBefore) {
+      await upsertCustomerCrmNote({
+        contactKey: c.contactKey,
+        note: c.note,
+        isBlocked: c.isBlocked,
+      }).catch(() => { });
+    }
+  }
+
   await markAiActionSnapshotRolledBack(snapshotId);
 
   return {
@@ -2048,23 +3517,11 @@ export async function getAiCommanderActionHistory(limit = 25): Promise<AiActionS
   return listAiActionSnapshots(limit);
 }
 
-const CAMPAIGN_IMAGE_MODELS = [
-  "gemini-nano-banana-2.1",
-  "gemini-3-pro-image",
-  "gemini-3.1-flash-lite-image",
-] as const;
-
 const ART_DIRECTOR_MODELS = [
-  "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite-preview",
-  "gemini-3-flash-preview",
+  "gemini-4-hydrogen",
   "gemini-3.8-flash",
+  "gemini-3.5-flash-lite",
 ] as const;
-
-// Memoize Free Tier cloud-pixel quota exhaustion so repeated clicks go straight to Gemini AI Art Director in ~1.5s
-let campaignPixelQuotaKey = "";
-let campaignPixelQuotaUntil = 0;
-let campaignForgeQuotaUntil = 0;
 
 const VALID_COMPOSITIONS = new Set<AiPosterComposition>([
   "hero_pedestal",
@@ -2327,113 +3784,12 @@ async function generateAiArtDirectionBlueprint(params: {
   return null;
 }
 
-function resolveLocalProductImageAsBase64(
-  imageUrl?: string | null,
-  nicheImageUrl?: string | null
-): { data: string; mimeType: string } | null {
-  const candidates: string[] = [];
-  if (nicheImageUrl && nicheImageUrl.trim()) candidates.push(nicheImageUrl.trim());
-  if (imageUrl && imageUrl.trim()) {
-    const clean = imageUrl.split("?")[0]?.split("#")[0] || "";
-    const match = clean.match(/\/products\/([^/]+)\.(?:jpe?g|png|webp)$/i);
-    if (match) {
-      candidates.push(`/products-cutout/${match[1].toLowerCase()}.png`);
-    }
-    candidates.push(clean);
-  }
-
-  for (const raw of candidates) {
-    if (raw.startsWith("data:image/")) {
-      const m = raw.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
-      if (m) return { mimeType: m[1], data: m[2] };
-      continue;
-    }
-    if (!raw.startsWith("/")) continue;
-    const rel = raw.replace(/^\/+/, "");
-    const possibleRoots = [
-      path.resolve(process.cwd(), "client", "public", rel),
-      path.resolve(process.cwd(), "dist", "public", rel),
-      path.resolve(process.cwd(), rel),
-    ];
-    for (const absPath of possibleRoots) {
-      try {
-        if (fs.existsSync(absPath) && fs.statSync(absPath).isFile()) {
-          const buf = fs.readFileSync(absPath);
-          if (buf.length > 0 && buf.length < 8 * 1024 * 1024) {
-            const lower = absPath.toLowerCase();
-            const mimeType = lower.endsWith(".png")
-              ? "image/png"
-              : lower.endsWith(".webp")
-                ? "image/webp"
-                : "image/jpeg";
-            return { data: buf.toString("base64"), mimeType };
-          }
-        }
-      } catch {
-        // try next candidate
-      }
-    }
-  }
-  return null;
-}
-
-function extractImageFromGeminiResponse(payload: any): { data: string; mimeType: string } | null {
-  const root = payload?.interaction ?? payload;
-  if (root?.output_image?.data) {
-    return {
-      data: root.output_image.data,
-      mimeType: root.output_image.mime_type || "image/png",
-    };
-  }
-  const steps = Array.isArray(root?.steps) ? root.steps : [];
-  for (let i = steps.length - 1; i >= 0; i--) {
-    const step = steps[i];
-    if (step?.type === "model_output" && Array.isArray(step.content)) {
-      for (let j = step.content.length - 1; j >= 0; j--) {
-        const item = step.content[j];
-        if (item?.type === "image" && typeof item.data === "string") {
-          return {
-            data: item.data,
-            mimeType: item.mime_type || "image/png",
-          };
-        }
-      }
-    }
-  }
-  const outputs = Array.isArray(root?.outputs) ? root.outputs : [];
-  for (let i = outputs.length - 1; i >= 0; i--) {
-    const out = outputs[i];
-    if (out?.type === "image" && typeof out.data === "string") {
-      return {
-        data: out.data,
-        mimeType: out.mime_type || "image/png",
-      };
-    }
-  }
-  const candidates = Array.isArray(payload?.candidates) ? payload.candidates : [];
-  for (const cand of candidates) {
-    const parts = cand?.content?.parts;
-    if (Array.isArray(parts)) {
-      for (const p of parts) {
-        const inline = p?.inlineData || p?.inline_data;
-        if (inline?.data) {
-          return {
-            data: inline.data,
-            mimeType: inline.mimeType || inline.mime_type || "image/png",
-          };
-        }
-      }
-    }
-  }
-  return null;
-}
-
 /**
- * 2-Tier Real Generative AI Campaign Poster Studio:
- * - Tier 1: Cloud pixel generation (`gemini-nano-banana-2.1` / Forge) when paid quota is available.
- * - Tier 2: Live Gemini AI Creative Art Director (`gemini-3.8-flash` / `gemini-3-flash-preview` — works on Free Tier!)
- *   which invents a bespoke 4:5 creative poster blueprint + original SVG backdrop art obeying the user's exact Arabic
- *   creative prompt & variation seed, composited with the store's real transparent product cutouts!
+ * 2-Tier Real Generative AI Campaign Poster & Editing Studio:
+ * - Tier 1: Full-pixel generative creation & surgical conversational editing via `generateOrEditAiImage`
+ *   (Gemini Nano Banana 2.1 multi-turn `previous_interaction_id` / Gemini 3 Pro Image / GPT Image 2 via Forge).
+ * - Tier 2: Live Gemini AI Creative Art Director (`gemini-4-hydrogen` / `gemini-3.8-flash`) fallback
+ *   when cloud pixel engines hit quota, returning clear diagnostic info (`pixelWarning`, `quotaBlocked`).
  */
 export async function generateAiCampaignArtwork(input: {
   theme: HomeCampaignThemeId;
@@ -2445,6 +3801,11 @@ export async function generateAiCampaignArtwork(input: {
   productIds?: number[];
   productNames?: string[];
   variationSeed?: number;
+  editMode?: "generate" | "edit";
+  aspectRatio?: AiDesignAspectRatio;
+  sourceImage?: InlineImageInput | null;
+  styleReference?: InlineImageInput | null;
+  previousInteractionId?: string | null;
 }): Promise<
   | {
     generated: true;
@@ -2454,227 +3815,67 @@ export async function generateAiCampaignArtwork(input: {
     mimeType: string;
     ext: "png" | "jpg" | "webp";
     engine: string;
+    interactionId?: string | null;
   }
   | {
     generated: true;
     mode: "blueprint";
     blueprint: AiPosterBlueprint;
     engine: string;
+    pixelWarning?: string;
+    quotaBlocked?: boolean;
   }
   | {
     generated: false;
     reason: string;
+    quotaBlocked?: boolean;
   }
 > {
   const { apiKey } = await getGeminiApiKeyInfo();
-  const variationSeed = typeof input.variationSeed === "number" ? input.variationSeed : Math.floor(Date.now() % 1000);
-  const keyPrefix = apiKey.slice(0, 12);
-  const skipCloudPixel =
-    !apiKey ||
-    (campaignPixelQuotaKey === keyPrefix && Date.now() < campaignPixelQuotaUntil);
-  const skipForge = !(ENV.forgeApiUrl && ENV.forgeApiKey) || Date.now() < campaignForgeQuotaUntil;
+  const variationSeed =
+    typeof input.variationSeed === "number" ? input.variationSeed : Math.floor(Date.now() % 1000);
+  const mode = input.editMode === "edit" ? "edit" : "generate";
 
-  // Only query DB for local cutout images if a cloud pixel engine is still active;
-  // when going straight to Live Gemini Art Director, use productNames immediately (zero DB wait!)
-  let rawProducts: Awaited<ReturnType<typeof getAdminProductsWithInventory>> = [];
-  if (!skipCloudPixel || !skipForge) {
-    try {
-      rawProducts = await Promise.race([
-        getAdminProductsWithInventory(),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("DB timeout")), 2500)),
-      ]);
-    } catch {
-      rawProducts = [];
-    }
-  }
-  const byId = new Map(rawProducts.map((p) => [p.id, p]));
-  let selected = (input.productIds || [])
-    .map((id) => byId.get(id))
-    .filter((p): p is NonNullable<typeof p> => Boolean(p))
-    .slice(0, 3);
-  if (selected.length === 0) {
-    selected = rawProducts
-      .filter((p) => p.category !== "إكسسوارات الجيم")
-      .sort((a, b) => b.isBestSeller - a.isBestSeller)
-      .slice(0, 3);
-  }
-  const effectiveProductNames =
-    selected.length > 0
-      ? selected.map((p) => p.name)
-      : (input.productNames || []).slice(0, 3);
+  const pixelRes = await generateOrEditAiImage({
+    mode,
+    prompt:
+      input.creativeDirection?.trim() ||
+      `Luxury ${input.theme} commercial campaign poster for SOLE Nutrition featuring the selected products with dramatic cinematic lighting.`,
+    aspectRatio: input.aspectRatio || "4:5",
+    imageSize: "1K",
+    theme: input.theme,
+    headline: input.headline,
+    highlight: input.highlight,
+    discountBadge: input.discountBadge,
+    couponCode: input.couponCode,
+    productIds: input.productIds,
+    sourceImage: input.sourceImage,
+    styleReference: input.styleReference,
+    previousInteractionId: input.previousInteractionId,
+    variationSeed,
+  });
 
-  const refImages = selected
-    .map((p) => ({
-      name: p.name,
-      img: resolveLocalProductImageAsBase64(p.imageUrl, p.nicheImageUrl),
-    }))
-    .filter((x): x is { name: string; img: { data: string; mimeType: string } } => Boolean(x.img));
-
-  const themeArtDirection: Record<HomeCampaignThemeId, string> = {
-    black_friday:
-      "Ultra-luxury Black Friday commercial campaign art for SOLE Nutrition: sculptural dark volcanic obsidian & black marble environment, dramatic molten 24K gold and subtle deep crimson volumetric light shafts, floating gold embers, razor-sharp editorial luxury fashion aesthetic.",
-    ramadan_gold:
-      "Ultra-luxury Ramadan Nights commercial campaign art for SOLE Nutrition: deep midnight obsidian & royal dark emerald stone, luminous sculptural 24K brushed gold crescent aura and delicate lantern bokeh, serene architectural elegance.",
-    summer_ember:
-      "Ultra-luxury Summer Shred commercial campaign art for SOLE Nutrition: obsidian architectural stone bathed in warm molten solar amber & brushed gold kinetic light rays, athletic high-energy luxury mood.",
-    flash_sale:
-      "Ultra-luxury Flash Sale commercial campaign art for SOLE Nutrition: pitch obsidian background sliced by a single crisp electric 24K gold & ruby laser beam, kinetic sparks, high-contrast minimalist luxury energy.",
-    platinum_noir:
-      "Ultra-luxury Platinum VIP Drop commercial campaign art for SOLE Nutrition: dark basalt stone monolith with brushed titanium silver & icy platinum spotlight halo, museum flagship exhibition mood.",
-    default:
-      "Ultra-luxury SOLE Nutrition flagship campaign art: deep volcanic obsidian studio (#08090c) with warm sculptural 24K brushed gold rim lighting, reflective black onyx pedestal, clean editorial minimalism.",
-  };
-
-  const headlineLine = [input.headline, input.highlight].filter(Boolean).join(" ").trim();
-  const textInstructions = [
-    headlineLine ? `- Clean minimal luxury campaign headline integrated artistically with wide dark breathing room: "${headlineLine}"` : "",
-    input.discountBadge ? `- Sleek minimal brushed-gold metallic seal or badge: "${input.discountBadge}"` : "",
-    input.couponCode ? `- Subtle minimalist glass pill at the very bottom showing exact code: "CODE: ${input.couponCode.toUpperCase()}"` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  const prompt = [
-    "CREATE AN INNOVATIVE, MUSEUM-GRADE LUXURY E-COMMERCE HERO CAMPAIGN POSTER (4:5 PORTRAIT) MATCHING SOLE NUTRITION'S OBSIDIAN & 24K GOLD BRAND LANGUAGE.",
-    themeArtDirection[input.theme] || themeArtDirection.default,
-    refImages.length > 0
-      ? `PRODUCT FIDELITY (CRITICAL): Stage the EXACT real supplement container(s) from the ${refImages.length} attached reference photo(s) (${refImages.map((r) => r.name).join(", ")}) as the monumental centerpiece on a sculpted dark reflective obsidian plinth.`
-      : "Stage sleek matte-black and brushed-gold luxury sports nutrition supplement jars as the monumental centerpiece on a dark reflective obsidian plinth.",
-    textInstructions
-      ? `INTEGRATED EDITORIAL TYPOGRAPHY (ULTRA-CLEAN, ZERO CLUTTER):\n${textInstructions}`
-      : "Keep the poster ultra-clean with subtle 'SOLE NUTRITION' luxury branding and zero clutter.",
-    input.creativeDirection ? `EXTRA CREATIVE REQUEST FROM OWNER (FOLLOW CLOSELY): ${input.creativeDirection.trim()}` : "",
-    `CREATIVE VARIATION #${variationSeed}: Make this visual concept distinctly fresh and inventive.`,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-
-  const inputBlocks: Array<Record<string, unknown>> = [{ type: "text", text: prompt }];
-  for (const r of refImages) {
-    inputBlocks.push({
-      type: "image",
-      data: r.img.data,
-      mime_type: r.img.mimeType,
-    });
+  if (pixelRes.ok) {
+    return {
+      generated: true,
+      mode: "image",
+      dataUrl: pixelRes.image.dataUrl,
+      base64: pixelRes.image.base64,
+      mimeType: pixelRes.image.mimeType,
+      ext: pixelRes.image.ext,
+      engine: pixelRes.image.engine,
+      interactionId: pixelRes.image.interactionId ?? null,
+    };
   }
 
-  let lastReason = "تعذر الاتصال بمحرك التصميم السحابي";
-
-  // Tier 1A: Direct Gemini Pixel Image Gen (skips immediately when memoized as Free Tier limit: 0)
-  if (apiKey && !skipCloudPixel) {
-    for (const model of CAMPAIGN_IMAGE_MODELS) {
-      try {
-        const res = await fetch(GEMINI_INTERACTIONS_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-            "Api-Revision": GEMINI_API_REVISION,
-          },
-          body: JSON.stringify({
-            model,
-            store: false,
-            input: inputBlocks,
-            response_format: {
-              type: "image",
-              aspect_ratio: "4:5",
-              image_size: "1K",
-            },
-          }),
-          signal: AbortSignal.timeout(18_000),
-        });
-
-        if (!res.ok) {
-          const errBody = await res.text().catch(() => "");
-          lastReason = `Gemini Image (${res.status}): ${errBody.slice(0, 140)}`;
-          if (res.status === 429 && (errBody.includes("limit: 0") || errBody.includes("Free Tier"))) {
-            campaignPixelQuotaKey = keyPrefix;
-            campaignPixelQuotaUntil = Date.now() + 15 * 60_000;
-            break;
-          }
-          if (res.status === 401 || res.status === 403) break;
-          continue;
-        }
-
-        const payload = await res.json();
-        const img = extractImageFromGeminiResponse(payload);
-        if (img?.data) {
-          const ext: "png" | "jpg" | "webp" = img.mimeType.includes("png")
-            ? "png"
-            : img.mimeType.includes("webp")
-              ? "webp"
-              : "jpg";
-          return {
-            generated: true,
-            mode: "image",
-            dataUrl: `data:${img.mimeType};base64,${img.data}`,
-            base64: img.data,
-            mimeType: img.mimeType,
-            ext,
-            engine: model,
-          };
-        }
-      } catch (err: any) {
-        lastReason = err?.message || "انتهت مهلة التوليد السحابي";
-      }
-    }
-  }
-
-  // Tier 1B: Forge Image Service fallback (memoizes exhaustion cleanly so it doesn't add latency)
-  if (ENV.forgeApiUrl && ENV.forgeApiKey && Date.now() >= campaignForgeQuotaUntil) {
-    try {
-      const baseUrl = ENV.forgeApiUrl.endsWith("/") ? ENV.forgeApiUrl : `${ENV.forgeApiUrl}/`;
-      const fullUrl = new URL("images.v1.ImageService/GenerateImage", baseUrl).toString();
-      const response = await fetch(fullUrl, {
-        method: "POST",
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json",
-          "connect-protocol-version": "1",
-          authorization: `Bearer ${ENV.forgeApiKey}`,
-        },
-        body: JSON.stringify({
-          prompt,
-          original_images: refImages.map((r) => ({ b64Json: r.img.data, mimeType: r.img.mimeType })),
-          model: "MODEL_GEMINI_3_1_FLASH_IMAGE",
-        }),
-        signal: AbortSignal.timeout(18_000),
-      });
-      if (response.ok) {
-        const result = (await response.json()) as {
-          image?: { b64Json?: string; mimeType?: string };
-        };
-        if (result?.image?.b64Json) {
-          const mimeType = result.image.mimeType || "image/png";
-          const ext: "png" | "jpg" | "webp" = mimeType.includes("png")
-            ? "png"
-            : mimeType.includes("webp")
-              ? "webp"
-              : "jpg";
-          return {
-            generated: true,
-            mode: "image",
-            dataUrl: `data:${mimeType};base64,${result.image.b64Json}`,
-            base64: result.image.b64Json,
-            mimeType,
-            ext,
-            engine: "forge-gemini-image",
-          };
-        }
-      } else {
-        const forgeErr = await response.text().catch(() => "");
-        if (
-          response.status === 400 ||
-          response.status === 429 ||
-          forgeErr.includes("exhausted") ||
-          forgeErr.includes("failed_precondition")
-        ) {
-          campaignForgeQuotaUntil = Date.now() + 15 * 60_000;
-        }
-      }
-    } catch {
-      // Fall through cleanly to Live Gemini Art Director
-    }
+  // If the owner explicitly requested surgical pixel-editing on an existing image and pixel models failed,
+  // don't overwrite their artwork with a generic 2D canvas unless they are generating a campaign poster.
+  if (mode === "edit") {
+    return {
+      generated: false,
+      reason: pixelRes.reason,
+      quotaBlocked: pixelRes.quotaBlocked,
+    };
   }
 
   // Tier 2: LIVE Gemini AI Creative Art Director + Bespoke SVG Scene Generator (Works on Free Tier!)
@@ -2687,7 +3888,7 @@ export async function generateAiCampaignArtwork(input: {
       discountBadge: input.discountBadge,
       couponCode: input.couponCode,
       creativeDirection: input.creativeDirection,
-      productNames: effectiveProductNames,
+      productNames: (input.productNames || []).slice(0, 4),
       variationSeed,
     });
     if (artDirected) {
@@ -2696,12 +3897,15 @@ export async function generateAiCampaignArtwork(input: {
         mode: "blueprint",
         blueprint: artDirected.blueprint,
         engine: artDirected.engine,
+        pixelWarning: pixelRes.reason,
+        quotaBlocked: pixelRes.quotaBlocked,
       };
     }
   }
 
   return {
     generated: false,
-    reason: lastReason,
+    reason: pixelRes.reason,
+    quotaBlocked: pixelRes.quotaBlocked,
   };
 }

@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: sole-nutrition
+    name: a2z-nutrition
     runtime: node
     plan: free
     region: frankfurt
@@ -14,11 +14,17 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: SETTINGS_ENCRYPTION_KEY
+        generateValue: true
       - key: ADMIN_SECRET_TOKEN
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: PUBLIC_SITE_URL
+        sync: false
       - key: OWNER_OPEN_ID
-        value: sole-admin-owner
+        value: a2z-admin-owner
       - key: OWNER_NAME
-        value: صاحب المتجر
+        value: صاحب متجر A2Z
       - key: VITE_APP_ID
-        value: sole-nutrition-eg
+        value: a2z-nutrition-eg

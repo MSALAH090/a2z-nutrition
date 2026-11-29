@@ -19,6 +19,14 @@ import {
   RefreshCw,
   Wand2,
   Calculator,
+  ImagePlus,
+  Pencil,
+  X,
+  Palette,
+  ClipboardCheck,
+  MessageSquare,
+  Store,
+  LayoutTemplate,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -26,14 +34,17 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatEgp } from "@/components/ProductCard";
 import { CampaignPosterPreview } from "@/components/CampaignPosterPreview";
+import { AiCreativeDesignStudio } from "@/components/AiCreativeDesignStudio";
 import { broadcastStorefrontUpdate } from "@/lib/instantNavigation";
 import { escapeCsvCell } from "@/lib/orderExports";
 import {
   buildSeasonalCampaignPreset,
   CAMPAIGN_THEME_META,
+  type AiCategoryBannerId,
   type AiCommanderKpi,
   type AiCommanderProposal,
   type AiCommanderReportTable,
+  type AiGeneratedImagePayload,
   type HomeCampaignThemeId,
 } from "@shared/aiCommanderTypes";
 import { cn } from "@/lib/utils";
@@ -43,6 +54,8 @@ interface CommanderChatEntry {
   id: string;
   role: "user" | "assistant";
   content: string;
+  attachedImageUrl?: string;
+  generatedImage?: AiGeneratedImagePayload | null;
   kpis?: AiCommanderKpi[];
   reportTable?: AiCommanderReportTable | null;
   proposal?: AiCommanderProposal | null;
@@ -52,16 +65,35 @@ interface CommanderChatEntry {
   createdAt: string;
 }
 
-const QUICK_COMMANDS: Array<{ label: string; prompt: string; icon: "briefing" | "stock" | "bf" | "bundle" | "price" | "reset" }> = [
+const QUICK_COMMANDS: Array<{
+  label: string;
+  prompt: string;
+  icon: "briefing" | "stock" | "bf" | "bundle" | "price" | "orders" | "reviews" | "design" | "marketing" | "reset";
+}> = [
   {
     label: "موجز المدير العام اليومي",
     prompt: "__BRIEFING__",
     icon: "briefing",
   },
   {
-    label: "تقرير الأرباح والمخزون والنواقص",
-    prompt: "اعطني تقرير مفصل بالأرقام عن صافي الربح والمخزون الحالي والمنتجات القريبة من النفاد وأعلى المنتجات ربحاً",
+    label: "صمّم إعلان 8K لعرض الكرياتين",
+    prompt: "صمّم لي صورة إعلان سينمائية 8K لعرض الكرياتين على صخر بازلت أسود وبرق أزرق كهربائي وشارة خصم 15%",
+    icon: "design",
+  },
+  {
+    label: "تقرير الأرباح والمخزون والطلبات",
+    prompt: "اعطني تقرير مفصل بالأرقام عن صافي الربح والمخزون والنواقص وأحدث الطلبات المعلقة وكبار العملاء VIP",
     icon: "stock",
+  },
+  {
+    label: "أكّد الطلبات المعلقة",
+    prompt: "اعرض لي كل الطلبات المعلقة (pending) وجهّز خطة لتأكيدها دفعة واحدة",
+    icon: "orders",
+  },
+  {
+    label: "راجع ووافق على التقييمات المعلقة",
+    prompt: "اعرض لي التقييمات المعلقة للعملاء وجهّز خطة للموافقة على الإيجابي منها",
+    icon: "reviews",
   },
   {
     label: "صمّم حملة البلاك فرايدي للرئيسية",
@@ -74,9 +106,9 @@ const QUICK_COMMANDS: Array<{ label: string; prompt: string; icon: "briefing" | 
     icon: "bundle",
   },
   {
-    label: "ارفع أسعار الكرياتين 10%",
-    prompt: "زوّد أسعار كل منتجات الكرياتين بنسبة 10% واعرض لي السعر القديم والجديد وهامش الربح قبل التنفيذ",
-    icon: "price",
+    label: "اكتب بوست سوشيال ورسالة واتساب VIP",
+    prompt: "اكتب لي بوست فيسبوك وإنستجرام احترافي باللهجة المصرية الراقية لأفضل منتجاتنا + رسالة واتساب جاهزة لعملاء الـ VIP بكود خصم",
+    icon: "marketing",
   },
   {
     label: "رجّع الواجهة للتصميم الأصلي",
@@ -147,6 +179,16 @@ export function AdminAiCommander() {
   const [showHistory, setShowHistory] = useState(false);
   const [showSimulator, setShowSimulator] = useState(false);
   const [showCampaignStudio, setShowCampaignStudio] = useState(false);
+  const [showDesignStudio, setShowDesignStudio] = useState(false);
+  const [attachedImage, setAttachedImage] = useState<{
+    dataUrl: string;
+    base64: string;
+    mimeType: string;
+    name: string;
+  } | null>(null);
+  const [activeEditImage, setActiveEditImage] = useState<AiGeneratedImagePayload | null>(null);
+  const [chatBannerTarget, setChatBannerTarget] = useState<AiCategoryBannerId>("protein");
+  const chatFileInputRef = useRef<HTMLInputElement>(null);
   const [campTheme, setCampTheme] = useState<Exclude<HomeCampaignThemeId, "default">>("black_friday");
   const [campDiscount, setCampDiscount] = useState<number>(15);
   const [campHours, setCampHours] = useState<number>(120);
@@ -198,7 +240,7 @@ export function AdminAiCommander() {
       id: "welcome",
       role: "assistant",
       content:
-        "تحت أمرك يا كبير، عنياااااااا! إنت تؤمر بس كده 👑\n\nأنا **القائد الذكي لمتجر SOLE** — شايف كل منتجاتك، مخزونك، حساباتك وأرباحك الحقيقية، كوبوناتك، والواجهة الرئيسية لحظة بلحظة.\n\n• اطلب مني أي **تقرير مالي أو مخزني** وهجيبهولك فوراً.\n• أو أمرني بأي تعديل (**زيادة/خصم أسعار، عروض، باندلات، كوبونات، مصاريف، أو تصميم حملة بلاك فرايدي للرئيسية**)، وهجهّزلك **خطة كاملة بالأرقام والربح قبل وبعد** — ومستحيل أنفّذ حرف واحد غير لما تضغط **«اعتماد وتنفيذ الآن ✓»**!",
+        "تحت أمرك يا كبير، عنياااااااا! إنت تؤمر بس كده 👑\n\nأنا **القائد الذكي لمتجر SOLE** — بقيت أقوى بكتير وشايف كل تفاصيل متجرك لحظة بلحظة:\n\n• **استوديو تصميم وتعديل الصور بـ AI 🎨**: ارفع أي صورة مرجعية وقولي «اعمل زي دي لعرض الكرياتين»، أو قولي «شيل العلبة اليمين من الصورة» / «غيّر الإضاءة لبرق أزرق» — وهنفذها وأنشرها كبوستر رئيسي أو بانر قسم أو صورة منتج!\n• **صلاحيات إدارة كاملة للمتجر**: إضافة/تعديل/حذف منتجات، تسعير وعروض وباندلات، تأكيد وشحن الطلبات بالجملة، تسجيل طلبات POS، إدارة التقييمات وعملاء VIP، الموردين وفواتير المشتريات، المصاريف ورأس المال، إعدادات الدفع والسوشيال، وإرسال ملخصات تليجرام.\n• **أمان 100%**: مستحيل أنفّذ أي تعديل في المتجر غير لما تراجع الخطة وتضغط **«اعتماد وتنفيذ الآن ✓»** مع إمكانية التراجع بضغطة واحدة!",
       createdAt: new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }),
     },
   ]);
@@ -223,6 +265,7 @@ export function AdminAiCommander() {
   const executeMutation = trpc.admin.aiCommanderExecute.useMutation();
   const rollbackMutation = trpc.admin.aiCommanderRollback.useMutation();
   const uploadPosterMutation = trpc.admin.uploadImage.useMutation();
+  const publishDesignedMutation = trpc.admin.aiPublishDesignedImage.useMutation();
 
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -243,6 +286,11 @@ export function AdminAiCommander() {
     await Promise.all([
       refetchHistory(),
       utils.admin.products.invalidate(undefined, { refetchType: "all" }),
+      utils.admin.orders.invalidate(undefined, { refetchType: "all" }),
+      utils.admin.reviews.invalidate(undefined, { refetchType: "all" }),
+      utils.admin.customers.invalidate(undefined, { refetchType: "all" }),
+      utils.admin.suppliers.invalidate(undefined, { refetchType: "all" }),
+      utils.admin.purchaseInvoices.invalidate(undefined, { refetchType: "all" }),
       utils.admin.getAccounting.invalidate(undefined, { refetchType: "all" }),
       utils.admin.coupons.invalidate(undefined, { refetchType: "all" }),
       utils.admin.getSettings.invalidate(undefined, { refetchType: "all" }),
@@ -253,6 +301,7 @@ export function AdminAiCommander() {
       utils.products.newArrivals.invalidate(undefined, { refetchType: "all" }),
       utils.settings.homeConfig.invalidate(undefined, { refetchType: "all" }),
       utils.settings.storeConfig.invalidate(undefined, { refetchType: "all" }),
+      utils.settings.paymentInfo.invalidate(undefined, { refetchType: "all" }),
     ]);
   };
 
@@ -290,6 +339,48 @@ export function AdminAiCommander() {
     }
   };
 
+  const handleChatImagePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !file.type.startsWith("image/")) return;
+    if (file.size > 12 * 1024 * 1024) {
+      toast.error("حجم الصورة المرفقة يجب أن يكون أقل من 12 ميجابايت");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      const base64 = dataUrl.split(",")[1] || "";
+      setAttachedImage({
+        dataUrl,
+        base64,
+        mimeType: file.type || "image/jpeg",
+        name: file.name,
+      });
+      toast.success("تم إرفاق الصورة — اكتب طلبك (مثلاً: اعمل صورة زي دي للعرض أو شيل العلبة اليمين)!");
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handlePublishChatImage = async (
+    img: AiGeneratedImagePayload,
+    target: "campaign_hero" | "category_banner"
+  ) => {
+    if (publishDesignedMutation.isPending) return;
+    try {
+      const res = await publishDesignedMutation.mutateAsync({
+        imageBase64: img.base64,
+        mimeType: img.mimeType,
+        target,
+        bannerId: target === "category_banner" ? chatBannerTarget : undefined,
+      });
+      await invalidateAllStoreCaches();
+      toast.success(`${res.details[0] || "تم نشر التصميم بنجاح!"} (قابل للتراجع من السجل ↩)`);
+    } catch (err: any) {
+      toast.error(err?.message || "تعذر نشر التصميم");
+    }
+  };
+
   const handleSend = async (overrideText?: string) => {
     const text = (overrideText ?? input).trim();
     if (!text || chatMutation.isPending) return;
@@ -298,17 +389,22 @@ export function AdminAiCommander() {
       return;
     }
 
+    const currentAttachment = overrideText ? null : attachedImage;
     const nowTime = new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
     const userEntry: CommanderChatEntry = {
       id: `u-${Date.now()}`,
       role: "user",
       content: text,
+      attachedImageUrl: currentAttachment?.dataUrl,
       createdAt: nowTime,
     };
 
     const nextHistory = [...messages, userEntry];
     setMessages(nextHistory);
-    if (!overrideText) setInput("");
+    if (!overrideText) {
+      setInput("");
+      setAttachedImage(null);
+    }
 
     try {
       const apiMessages = nextHistory
@@ -316,13 +412,32 @@ export function AdminAiCommander() {
         .slice(-12)
         .map((m) => ({ role: m.role, content: m.content }));
 
-      const res = await chatMutation.mutateAsync({ messages: apiMessages });
+      const res = await chatMutation.mutateAsync({
+        messages: apiMessages,
+        attachmentImage: currentAttachment
+          ? { base64: currentAttachment.base64, mimeType: currentAttachment.mimeType }
+          : null,
+        activeImageContext: activeEditImage
+          ? {
+              base64: activeEditImage.base64,
+              mimeType: activeEditImage.mimeType,
+              interactionId: activeEditImage.interactionId ?? null,
+              aspectRatio: activeEditImage.aspectRatio,
+            }
+          : null,
+      });
+
+      if (res.generatedImage) {
+        setActiveEditImage(res.generatedImage);
+      }
+
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${Date.now()}`,
           role: "assistant",
           content: res.reply,
+          generatedImage: res.generatedImage ?? null,
           kpis: res.kpis,
           reportTable: res.reportTable,
           proposal: res.proposal,
@@ -489,9 +604,25 @@ export function AdminAiCommander() {
             <Button
               type="button"
               size="sm"
+              variant={showDesignStudio ? "default" : "outline"}
+              onClick={() => {
+                setShowDesignStudio((v) => !v);
+                setShowCampaignStudio(false);
+                setShowSimulator(false);
+              }}
+              className="h-8 rounded-full text-xs border-primary/55 bg-primary/12 text-primary hover:bg-primary/20 font-bold"
+            >
+              <Palette className="ml-1.5 size-3.5" />
+              استوديو التصميم والتعديل بـ AI
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
               variant={showCampaignStudio ? "default" : "outline"}
               onClick={() => {
                 setShowCampaignStudio((v) => !v);
+                setShowDesignStudio(false);
                 setShowSimulator(false);
               }}
               className="h-8 rounded-full text-xs border-red-400/40 text-amber-200 hover:bg-red-500/15"
@@ -506,6 +637,7 @@ export function AdminAiCommander() {
               variant={showSimulator ? "default" : "outline"}
               onClick={() => {
                 setShowSimulator((v) => !v);
+                setShowDesignStudio(false);
                 setShowCampaignStudio(false);
               }}
               className="h-8 rounded-full text-xs border-primary/40"
@@ -539,6 +671,10 @@ export function AdminAiCommander() {
             >
               {cmd.icon === "briefing" && <TrendingUp className="size-3.5 text-primary" />}
               {cmd.icon === "stock" && <Package className="size-3.5 text-emerald-400" />}
+              {cmd.icon === "design" && <Palette className="size-3.5 text-sky-400" />}
+              {cmd.icon === "orders" && <ClipboardCheck className="size-3.5 text-emerald-300" />}
+              {cmd.icon === "reviews" && <MessageSquare className="size-3.5 text-amber-300" />}
+              {cmd.icon === "marketing" && <Sparkles className="size-3.5 text-fuchsia-300" />}
               {cmd.icon === "bf" && <Flame className="size-3.5 text-red-400" />}
               {cmd.icon === "bundle" && <Wand2 className="size-3.5 text-amber-300" />}
               {cmd.icon === "price" && <Sparkles className="size-3.5 text-primary" />}
@@ -548,6 +684,19 @@ export function AdminAiCommander() {
           ))}
         </div>
       </div>
+
+      {/* Dedicated Real AI Creative Design & Surgical Image Editing Studio */}
+      {showDesignStudio && (
+        <AiCreativeDesignStudio
+          products={liveAdminProducts.map((p) => ({
+            id: p.id,
+            name: p.name,
+            category: p.category,
+            imageUrl: p.imageUrl,
+          }))}
+          onPublished={invalidateAllStoreCaches}
+        />
+      )}
 
       {/* Phase 3 — Visual Seasonal Campaign Launcher Inside Commander */}
       {showCampaignStudio && (() => {
@@ -889,10 +1038,112 @@ export function AdminAiCommander() {
                     </span>
                   </div>
 
+                  {/* Attached Reference/Source Image from User */}
+                  {msg.attachedImageUrl && (
+                    <div className="mb-2.5 overflow-hidden rounded-xl border border-primary/35 max-w-[220px]">
+                      <img
+                        src={msg.attachedImageUrl}
+                        alt="صورة مرفقة"
+                        className="w-full h-auto max-h-48 object-cover"
+                      />
+                    </div>
+                  )}
+
                   {/* Message Body (Preserves clean newlines and bold highlights) */}
                   <div className="whitespace-pre-line text-[13px] sm:text-sm leading-relaxed">
                     {msg.content}
                   </div>
+
+                  {/* Real AI Generated / Edited Image inside Chat with 1-Click Edit & Publish */}
+                  {msg.generatedImage && (
+                    <div className="mt-3.5 rounded-2xl border border-primary/35 bg-black/55 p-3 space-y-2.5 max-w-md">
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-400/40 bg-emerald-500/15 text-emerald-300 text-[10px]"
+                        >
+                          ✨ {msg.generatedImage.engine} • {msg.generatedImage.aspectRatio}
+                        </Badge>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setActiveEditImage(msg.generatedImage!);
+                            toast.success("الصورة محددة للتعديل الآن — اكتب التعديل في الشات (مثل: شيل العلبة اليمين)!");
+                          }}
+                          className="h-7 px-2.5 text-[10.5px] font-bold text-emerald-300 hover:bg-emerald-500/15"
+                        >
+                          <Pencil className="ml-1 size-3" />
+                          تعديل هذه الصورة ✏️
+                        </Button>
+                      </div>
+
+                      <div className="overflow-hidden rounded-xl border border-primary/30 bg-[#07080b]">
+                        <img
+                          src={msg.generatedImage.dataUrl}
+                          alt="تصميم القائد الذكي"
+                          className="w-full max-h-[380px] object-contain"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={publishDesignedMutation.isPending}
+                          onClick={() => void handlePublishChatImage(msg.generatedImage!, "campaign_hero")}
+                          className="btn-luxury-gold h-7 px-2.5 text-[10.5px] font-bold"
+                        >
+                          <Store className="ml-1 size-3" />
+                          نشر كبوستر الرئيسية
+                        </Button>
+
+                        <div className="inline-flex items-center gap-1">
+                          <select
+                            value={chatBannerTarget}
+                            onChange={(e) => setChatBannerTarget(e.target.value as AiCategoryBannerId)}
+                            className="h-7 rounded-lg border border-border bg-background px-1.5 text-[10px]"
+                          >
+                            <option value="protein">بانر البروتين</option>
+                            <option value="preworkout">بانر الطاقة</option>
+                            <option value="creatine">بانر الكرياتين</option>
+                            <option value="vitamins">بانر الفيتامينات</option>
+                            <option value="gear">بانر المعدات</option>
+                          </select>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={publishDesignedMutation.isPending}
+                            onClick={() => void handlePublishChatImage(msg.generatedImage!, "category_banner")}
+                            className="h-7 px-2 text-[10px] border-primary/35"
+                          >
+                            <LayoutTemplate className="ml-1 size-3 text-primary" />
+                            نشر كبانر
+                          </Button>
+                        </div>
+
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const a = document.createElement("a");
+                            a.href = msg.generatedImage!.dataUrl;
+                            a.download = `sole-ai-${Date.now()}.${msg.generatedImage!.ext || "png"}`;
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                          }}
+                          className="h-7 px-2.5 text-[10.5px] border-primary/35 mr-auto"
+                        >
+                          <Download className="ml-1 size-3 text-primary" />
+                          تحميل HD
+                        </Button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Live KPI Cards Grid */}
                   {msg.kpis && msg.kpis.length > 0 && (
@@ -1174,7 +1425,53 @@ export function AdminAiCommander() {
             <div ref={feedEndRef} />
           </div>
 
-          {/* Input Bar with Arabic Voice Command */}
+          {/* Active Edit Context / Attached Image Preview Strip */}
+          {(attachedImage || activeEditImage) && (
+            <div className="border-t border-border/60 bg-primary/5 px-3 sm:px-4 py-2 flex flex-wrap items-center gap-3 text-xs">
+              {attachedImage && (
+                <div className="inline-flex items-center gap-2 rounded-lg border border-primary/40 bg-background/90 px-2 py-1">
+                  <img
+                    src={attachedImage.dataUrl}
+                    alt="صورة مرفقة"
+                    className="size-8 rounded object-cover"
+                  />
+                  <span className="max-w-[160px] truncate text-[11px] font-bold text-primary">
+                    مرفقة: {attachedImage.name}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAttachedImage(null)}
+                    className="text-muted-foreground hover:text-destructive"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {activeEditImage && !attachedImage && (
+                <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-2 py-1">
+                  <img
+                    src={activeEditImage.dataUrl}
+                    alt="الصورة قيد التعديل"
+                    className="size-8 rounded object-cover"
+                  />
+                  <span className="text-[11px] font-bold text-emerald-300">
+                    ✏️ جاري التعديل على آخر صورة — اكتب «شيل العلبة...» أو «غيّر...»
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveEditImage(null)}
+                    className="text-emerald-200/70 hover:text-destructive"
+                    title="إلغاء ربط التعديل بهذه الصورة"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Input Bar with Image Attachment & Arabic Voice Command */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1182,6 +1479,26 @@ export function AdminAiCommander() {
             }}
             className="border-t border-border/70 bg-background/85 p-3 sm:p-4 flex items-center gap-2"
           >
+            <input
+              ref={chatFileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleChatImagePick}
+            />
+
+            <Button
+              type="button"
+              size="icon"
+              variant={attachedImage ? "default" : "outline"}
+              onClick={() => chatFileInputRef.current?.click()}
+              aria-label="إرفاق صورة مرجعية أو للتعديل"
+              title="ارفع صورة (مرجعية «اعمل زيها» أو صورة لتعديلها أو فاتورة/منتج)"
+              className="size-11 shrink-0 rounded-xl border-primary/35"
+            >
+              <ImagePlus className="size-4 text-primary" />
+            </Button>
+
             <Button
               type="button"
               size="icon"
@@ -1198,7 +1515,11 @@ export function AdminAiCommander() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="اكتب أمرك يا كبير... مثال: زوّد الكرياتين 10% أو اعمل حملة بلاك فرايدي أو قولي الربح كام"
+              placeholder={
+                activeEditImage
+                  ? "اكتب تعديلك على الصورة (شيل العلبة اليمين / غيّر الإضاءة) أو أي أمر للمتجر..."
+                  : "اكتب أمرك يا كبير... صمّم صورة، شيل علبة، أكّد طلبات، أضف منتج، أو اطلب تقرير!"
+              }
               disabled={chatMutation.isPending}
               className="h-11 flex-1 rounded-xl border border-primary/25 bg-card px-4 text-sm text-foreground outline-none transition-colors focus:border-primary"
             />

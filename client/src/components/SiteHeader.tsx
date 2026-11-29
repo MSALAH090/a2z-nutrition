@@ -18,7 +18,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { useTheme } from "@/contexts/ThemeContext";
 import { trpc } from "@/lib/trpc";
 import { preloadRouteChunk } from "@/lib/instantNavigation";
-import { BrandLogo } from "./BrandLogo";
+import { BrandLogo, BrandWordmark } from "./BrandLogo";
 import { AppSidebar } from "./AppSidebar";
 
 const navLinks = [
@@ -56,7 +56,7 @@ export function SiteHeader() {
     refetchOnWindowFocus: false,
     staleTime: 60_000,
   });
-  const storeName = paymentInfo?.storeName || "SOLE Nutrition";
+  const storeName = paymentInfo?.storeName || "A2Z";
 
   useEffect(() => {
     let ticking = false;
@@ -106,17 +106,10 @@ export function SiteHeader() {
             </button>
 
             <Link href="/" className="flex items-center gap-2.5 min-w-0 group">
-              <div className="flex size-10 items-center justify-center rounded-xl border border-primary/30 bg-gradient-to-br from-primary/20 via-card to-background transition-transform duration-150 group-hover:scale-105 shrink-0">
-                <BrandLogo size={26} />
+              <div className="flex size-10 items-center justify-center rounded-xl border border-primary/35 bg-gradient-to-br from-primary/20 via-card to-background shadow-[0_0_16px_rgba(242,202,80,0.16)] transition-transform duration-150 group-hover:scale-105 shrink-0">
+                <BrandLogo size={28} />
               </div>
-              <div className="flex flex-col min-w-0">
-                <span className="gold-text font-serif text-base sm:text-lg font-extrabold tracking-wide leading-tight truncate">
-                  {storeName}
-                </span>
-                <span className="text-[10px] sm:text-[11px] font-medium text-muted-foreground leading-tight truncate">
-                  بوتيك المكملات الفاخرة
-                </span>
-              </div>
+              <BrandWordmark storeName={storeName} size="md" showTagline />
             </Link>
           </div>
 

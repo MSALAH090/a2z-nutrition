@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { BrandLogo } from "./BrandLogo";
+import { BrandLogo, BrandWordmark } from "./BrandLogo";
 import { useCart } from "@/contexts/CartContext";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -39,7 +39,6 @@ const CATEGORIES = [
   { label: "بروتين", sub: "واي وأيزوليت وضخامة", href: `/store?category=${encodeURIComponent("بروتين")}`, icon: Dumbbell },
   { label: "كرياتين", sub: "مونوهيدرات وHCL", href: `/store?category=${encodeURIComponent("كرياتين")}`, icon: Atom },
   { label: "بري وورك أوت وسيترولين", sub: "طاقة وبامب قوي", href: `/store?category=${encodeURIComponent("بري وورك أوت وسيترولين")}`, icon: Zap },
-  { label: "أحماض أمينية واستشفاء", sub: "BCAA • EAA • جلوتامين", href: `/store?category=${encodeURIComponent("أحماض أمينية واستشفاء")}`, icon: Activity },
   { label: "حوارق دهون وطاقة", sub: "كارنيتين وتنشيف", href: `/store?category=${encodeURIComponent("حوارق دهون وطاقة")}`, icon: Flame },
   { label: "فيتامينات", sub: "مالتي • D3+K2 • مغنيسيوم", href: `/store?category=${encodeURIComponent("فيتامينات")}`, icon: Pill },
   { label: "صحة وعافية", sub: "أوميجا 3 • كولاجين • أشواجندا", href: `/store?category=${encodeURIComponent("صحة وعافية")}`, icon: HeartPulse },
@@ -75,8 +74,8 @@ export function AppSidebar({
               <BrandLogo size={26} />
             </div>
             <div className="min-w-0">
-              <SheetTitle className="gold-text font-serif text-lg font-extrabold truncate">
-                {storeName}
+              <SheetTitle className="truncate">
+                <BrandWordmark storeName={storeName} size="md" />
               </SheetTitle>
               <SheetDescription className="text-[11px] text-white/65 flex items-center gap-1">
                 <Crown className="size-3 text-primary" />

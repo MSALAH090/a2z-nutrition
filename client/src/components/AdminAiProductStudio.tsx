@@ -39,10 +39,10 @@ interface AdminAiProductStudioProps {
 type MarketStudioStyle = Exclude<StudioStyle, "basalt_niche">;
 
 const STUDIO_STYLES: Array<{ id: MarketStudioStyle; label: string; desc: string }> = [
-  { id: "obsidian_gold", label: "استوديو سينمائي ذهبي", desc: "انعكاس وبوكيه فاخر" },
-  { id: "marble_pedestal", label: "رخام فاخر بعروق ذهب", desc: "قاعدة 3D سينمائية" },
-  { id: "pure_black", label: "خلفية سوداء فقط", desc: "أسود نقي 100% بدون مؤثرات" },
-  { id: "clean_cutout", label: "تفريغ شفاف (PNG)", desc: "نقي 100% للـ 360°" },
+  { id: "obsidian_gold", label: "استوديو 2K سينمائي فاخر", desc: "أوبسيديان عاكس وإضاءة 2K فائقة" },
+  { id: "marble_pedestal", label: "بوديوم بازلت معماري 2K", desc: "منصة حجرية داكنة فاخرة" },
+  { id: "pure_black", label: "خلفية سوداء 2K", desc: "أسود نقي 100% بوضوح عالٍ" },
+  { id: "clean_cutout", label: "تفريغ شفاف 2K (PNG)", desc: "نقي 100% للـ 360° والجدار" },
 ];
 
 export function AdminAiProductStudio({

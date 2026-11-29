@@ -124,6 +124,7 @@ export function parseHomeLayoutConfig(raw?: string | null): HomeLayoutConfig {
     bundleSubtitle: "",
     bundleDiscountPct: 0,
     campaign: null,
+    categoryBannerOverrides: {},
   };
   if (!raw) return defaults;
   try {
@@ -132,6 +133,15 @@ export function parseHomeLayoutConfig(raw?: string | null): HomeLayoutConfig {
     const bundleDiscountPct = Number.isFinite(rawDisc)
       ? Math.max(0, Math.min(60, Math.round(rawDisc)))
       : 0;
+    const allowedBannerIds = new Set(["protein", "preworkout", "creatine", "vitamins", "gear"]);
+    const categoryBannerOverrides: Record<string, string> = {};
+    if (parsed.categoryBannerOverrides && typeof parsed.categoryBannerOverrides === "object") {
+      for (const [k, v] of Object.entries(parsed.categoryBannerOverrides)) {
+        if (allowedBannerIds.has(k) && typeof v === "string" && isSafeImageUrl(v.trim())) {
+          categoryBannerOverrides[k] = v.trim();
+        }
+      }
+    }
     return {
       ...defaults,
       ...parsed,
@@ -140,6 +150,7 @@ export function parseHomeLayoutConfig(raw?: string | null): HomeLayoutConfig {
         typeof parsed.bundleSubtitle === "string" ? parsed.bundleSubtitle.slice(0, 200) : "",
       bundleDiscountPct,
       campaign: sanitizeHomeCampaign(parsed.campaign),
+      categoryBannerOverrides,
     };
   } catch {
     return defaults;

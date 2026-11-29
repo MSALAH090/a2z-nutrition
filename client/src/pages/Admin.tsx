@@ -1,7 +1,10 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useTheme } from "@/contexts/ThemeContext";
 import { trpc } from "@/lib/trpc";
-import { generateBasaltNicheFromImageUrl } from "@/lib/studioCutoutEngine";
+import {
+  generate2kStudioFromProductImages,
+  generateBasaltNicheFromImageUrl,
+} from "@/lib/studioCutoutEngine";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -541,6 +544,7 @@ function ProductsTab() {
   const uploadNicheMutation = trpc.admin.uploadImage.useMutation();
   const [generatingNicheSingle, setGeneratingNicheSingle] = useState(false);
   const [batchNicheProgress, setBatchNicheProgress] = useState<string | null>(null);
+  const [batchStudio2kProgress, setBatchStudio2kProgress] = useState<string | null>(null);
 
   const handleGenerateSingleNicheImage = async () => {
     if (!formData.imageUrl.trim()) {
@@ -603,6 +607,42 @@ function ProductsTab() {
       toast.success(`تم تفريغ وحفظ صور العلب (PNG شفاف) لـ ${succeeded} منتج بنجاح!`);
     } finally {
       setBatchNicheProgress(null);
+    }
+  };
+
+  const handleBatchUpgrade2kStudioImages = async () => {
+    if (!products || products.length === 0 || batchStudio2kProgress || batchNicheProgress) return;
+    let done = 0;
+    let succeeded = 0;
+    setBatchStudio2kProgress(`0 / ${products.length}`);
+    try {
+      for (const prod of products) {
+        done++;
+        setBatchStudio2kProgress(`${done} / ${products.length}`);
+        try {
+          const rendered = await generate2kStudioFromProductImages(
+            prod.imageUrl,
+            prod.nicheImageUrl,
+            "obsidian_gold"
+          );
+          if (!rendered) continue;
+          const uploaded = await uploadNicheMutation.mutateAsync({
+            fileBase64: rendered.base64,
+            fileName: `${prod.slug || `p-${prod.id}`}-studio-2k.${rendered.ext}`,
+            mimeType: rendered.mimeType,
+          });
+          await updateMutation.mutateAsync({
+            id: prod.id,
+            imageUrl: uploaded.url,
+          });
+          succeeded++;
+        } catch {
+          // Continue cleanly to next product
+        }
+      }
+      toast.success(`تمت ترقية ${succeeded} منتج لستايل استوديو 2K الفاخر بنجاح!`);
+    } finally {
+      setBatchStudio2kProgress(null);
     }
   };
 
@@ -888,7 +928,7 @@ function ProductsTab() {
             type="button"
             size="lg"
             variant="outline"
-            disabled={Boolean(batchNicheProgress) || !products?.length}
+            disabled={Boolean(batchNicheProgress) || Boolean(batchStudio2kProgress) || !products?.length}
             onClick={() => void handleBatchGenerateBasaltNiches()}
             className="h-10 rounded-xl border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 text-xs"
           >
@@ -896,6 +936,19 @@ function ProductsTab() {
             {batchNicheProgress
               ? `جاري تفريغ العلب (${batchNicheProgress})...`
               : "تفريغ صور الجدار لكل المنتجات (PNG)"}
+          </Button>
+          <Button
+            type="button"
+            size="lg"
+            variant="outline"
+            disabled={Boolean(batchStudio2kProgress) || Boolean(batchNicheProgress) || !products?.length}
+            onClick={() => void handleBatchUpgrade2kStudioImages()}
+            className="h-10 rounded-xl border-primary/45 bg-primary/10 text-primary hover:bg-primary/20 text-xs"
+          >
+            <Sparkles className="ml-1.5 size-4" />
+            {batchStudio2kProgress
+              ? `جاري ترقية الصور 2K (${batchStudio2kProgress})...`
+              : "ترقية صور المتجر لستايل 2K"}
           </Button>
         </div>
       </div>
@@ -2417,7 +2470,7 @@ function OrdersTab({
             const quickNext = nextActionMap[order.status];
             const waPhone = formatWhatsAppPhone(order.shippingPhone);
             const waMessage = encodeURIComponent(
-              `أهلاً ${order.shippingName}، بخصوص طلبك رقم #${order.id} من SOLE Nutrition بإجمالي ${order.total} ج.م`
+              `أهلاً ${order.shippingName}، بخصوص طلبك رقم #${order.id} من A2Z بإجمالي ${order.total} ج.م`
             );
 
             return (
@@ -3263,7 +3316,7 @@ function SettingsTab() {
   const { data: settingsData, isLoading } = trpc.admin.getSettings.useQuery();
   const { data: subscribers = [] } = trpc.admin.newsletterSubscribers.useQuery();
   const [form, setForm] = useState({
-    store_name: "SOLE Nutrition",
+    store_name: "A2Z",
     instapay_number: "",
     vodafone_cash_number: "",
     shipping_fee: "50",
@@ -3290,7 +3343,7 @@ function SettingsTab() {
   useEffect(() => {
     if (settingsData) {
       setForm({
-        store_name: settingsData.store_name || "SOLE Nutrition",
+        store_name: settingsData.store_name && settingsData.store_name !== "SOLE Nutrition" ? settingsData.store_name : "A2Z",
         instapay_number: settingsData.instapay_number || "",
         vodafone_cash_number: settingsData.vodafone_cash_number || "",
         shipping_fee: settingsData.shipping_fee || "50",
@@ -3774,7 +3827,7 @@ function AdminDashboard() {
           Notification.permission === "granted"
         ) {
           try {
-            new Notification(`طلب جديد #${newOrder.id} — SOLE Nutrition`, {
+            new Notification(`طلب جديد #${newOrder.id} — A2Z`, {
               body: `${newOrder.shippingName} طلب بقيمة ${formatPrice(newOrder.total)} (${newOrder.shippingCity})`,
             });
           } catch {
@@ -3836,7 +3889,7 @@ function AdminDashboard() {
             </div>
             <div>
               <h1 className="gold-text font-serif text-lg md:text-xl font-extrabold leading-tight">
-                لوحة تحكم SOLE Nutrition
+                لوحة تحكم A2Z
               </h1>
               <p className="text-xs text-muted-foreground">
                 إدارة المنتجات، الأسعار، الطلبات، الإشعارات، والإعدادات

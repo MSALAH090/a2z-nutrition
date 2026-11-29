@@ -1,6 +1,6 @@
 import { Camera, Globe, Video, Send, MessageCircle } from "lucide-react";
 import { Link } from "wouter";
-import { BrandLogo } from "./BrandLogo";
+import { BrandLogo, BrandWordmark } from "./BrandLogo";
 import { trpc } from "@/lib/trpc";
 
 const columns = [
@@ -10,7 +10,7 @@ const columns = [
       { label: "البروتين والأيزوليت", href: `/store?category=${encodeURIComponent("بروتين")}` },
       { label: "الكرياتين النقي", href: `/store?category=${encodeURIComponent("كرياتين")}` },
       { label: "بري وورك أوت وسيترولين", href: `/store?category=${encodeURIComponent("بري وورك أوت وسيترولين")}` },
-      { label: "أحماض أمينية واستشفاء", href: `/store?category=${encodeURIComponent("أحماض أمينية واستشفاء")}` },
+      { label: "الفيتامينات والصحة", href: `/store?category=${encodeURIComponent("فيتامينات")}` },
       { label: "حوارق دهون وطاقة", href: `/store?category=${encodeURIComponent("حوارق دهون وطاقة")}` },
     ],
   },
@@ -49,7 +49,7 @@ export function SiteFooter() {
     refetchOnWindowFocus: false,
     staleTime: 60_000,
   });
-  const storeName = paymentInfo?.storeName || "SOLE Nutrition";
+  const storeName = paymentInfo?.storeName || "A2Z";
   const waDigits = (paymentInfo?.whatsappNumber || "").replace(/\D/g, "");
   const waHref = waDigits
     ? `https://wa.me/${waDigits.startsWith("0") && waDigits.length === 11 ? `2${waDigits}` : waDigits}`
@@ -70,15 +70,10 @@ export function SiteFooter() {
         <div className="grid gap-10 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
           <div>
             <Link href="/" className="inline-flex items-center gap-2.5">
-              <div className="flex size-10 items-center justify-center rounded-xl border border-primary/30 bg-primary/10">
-                <BrandLogo size={24} />
+              <div className="flex size-10 items-center justify-center rounded-xl border border-primary/35 bg-primary/10">
+                <BrandLogo size={28} />
               </div>
-              <div>
-                <span className="gold-text block font-serif text-xl font-extrabold tracking-wide">
-                  {storeName}
-                </span>
-                <span className="text-[11px] text-muted-foreground">بوتيك المكملات الفاخرة</span>
-              </div>
+              <BrandWordmark storeName={storeName} size="lg" showTagline />
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
               بوتيك مكملات غذائية أصلية معتمدة للنخبة في مصر. جودة مضمونة 100%، شحن سريع لكل المحافظات، وتجربة شراء استثنائية.

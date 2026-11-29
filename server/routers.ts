@@ -56,13 +56,23 @@ import {
 } from "./_core/aiProductStudio";
 import {
   buildDailyExecutiveBriefing,
+  compileAiProposal,
   executeApprovedAiProposal,
   generateAiCampaignArtwork,
   getAiCommanderActionHistory,
   rollbackAiActionSnapshot,
   runAdminAiCommanderChat,
+  buildLiveStoreContext,
 } from "./_core/adminAiCommander";
-import { computeActiveBundleDiscount, type AiCommanderAction } from "@shared/aiCommanderTypes";
+import {
+  generateOrEditAiImage,
+  resetAiImageDesignerCache,
+} from "./_core/aiImageDesigner";
+import {
+  computeActiveBundleDiscount,
+  type AiCategoryBannerId,
+  type AiCommanderAction,
+} from "@shared/aiCommanderTypes";
 
 async function persistProductImageBuffer(
   fileBuffer: Buffer,
@@ -1357,6 +1367,7 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         await updateSetting("gemini_api_key", encryptSecret(input.apiKey));
         resetImageQuotaCache();
+        resetAiImageDesignerCache();
         return { success: true } as const;
       }),
 
@@ -1698,10 +1709,31 @@ export const appRouter = router({
             )
             .min(1)
             .max(24),
+          attachmentImage: z
+            .object({
+              base64: z.string().min(20).max(16_000_000),
+              mimeType: z.string().min(5).max(40),
+            })
+            .nullable()
+            .optional(),
+          activeImageContext: z
+            .object({
+              base64: z.string().min(20).max(16_000_000).optional(),
+              mimeType: z.string().min(5).max(40).optional(),
+              interactionId: z.string().max(200).nullable().optional(),
+              aspectRatio: z.enum(["4:5", "16:9", "1:1", "9:16"]).optional(),
+            })
+            .nullable()
+            .optional(),
+          selectedProductIds: z.array(z.number().int().positive()).max(4).optional(),
         })
       )
       .mutation(async ({ input }) => {
-        return runAdminAiCommanderChat(input.messages);
+        return runAdminAiCommanderChat(input.messages, {
+          attachmentImage: input.attachmentImage ?? null,
+          activeImageContext: input.activeImageContext ?? null,
+          selectedProductIds: input.selectedProductIds,
+        });
       }),
 
     aiCommanderExecute: adminProcedure
@@ -1769,14 +1801,177 @@ export const appRouter = router({
           highlight: z.string().max(80).optional(),
           discountBadge: z.string().max(60).optional(),
           couponCode: z.string().max(32).optional(),
-          creativeDirection: z.string().max(400).optional(),
+          creativeDirection: z.string().max(1200).optional(),
           productIds: z.array(z.number().int().positive()).max(4).optional(),
           productNames: z.array(z.string().max(120)).max(4).optional(),
           variationSeed: z.number().int().min(0).max(999999).optional(),
+          editMode: z.enum(["generate", "edit"]).optional(),
+          aspectRatio: z.enum(["4:5", "16:9", "1:1", "9:16"]).optional(),
+          sourceImage: z
+            .object({
+              base64: z.string().min(20).max(16_000_000),
+              mimeType: z.string().min(5).max(40),
+            })
+            .nullable()
+            .optional(),
+          styleReference: z
+            .object({
+              base64: z.string().min(20).max(16_000_000),
+              mimeType: z.string().min(5).max(40),
+            })
+            .nullable()
+            .optional(),
+          previousInteractionId: z.string().max(200).nullable().optional(),
         })
       )
       .mutation(async ({ input }) => {
         return generateAiCampaignArtwork(input);
+      }),
+
+    aiDesignStudioImage: adminProcedure
+      .input(
+        z.object({
+          mode: z.enum(["generate", "edit"]),
+          prompt: z.string().trim().min(2, "اكتب وصف التصميم أو التعديل المطلوب").max(1600),
+          aspectRatio: z.enum(["4:5", "16:9", "1:1", "9:16"]).default("4:5"),
+          imageSize: z.enum(["1K", "2K"]).default("1K"),
+          theme: z
+            .enum(["default", "black_friday", "ramadan_gold", "summer_ember", "flash_sale", "platinum_noir"])
+            .optional(),
+          headline: z.string().max(140).optional(),
+          highlight: z.string().max(80).optional(),
+          discountBadge: z.string().max(60).optional(),
+          couponCode: z.string().max(32).optional(),
+          productIds: z.array(z.number().int().positive()).max(4).optional(),
+          sourceImage: z
+            .object({
+              base64: z.string().min(20).max(16_000_000),
+              mimeType: z.string().min(5).max(40),
+            })
+            .nullable()
+            .optional(),
+          styleReference: z
+            .object({
+              base64: z.string().min(20).max(16_000_000),
+              mimeType: z.string().min(5).max(40),
+            })
+            .nullable()
+            .optional(),
+          previousInteractionId: z.string().max(200).nullable().optional(),
+          variationSeed: z.number().int().min(0).max(999999).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        return generateOrEditAiImage(input);
+      }),
+
+    aiPublishDesignedImage: adminProcedure
+      .input(
+        z.object({
+          imageBase64: z.string().min(20).max(16_000_000),
+          mimeType: z.string().min(5).max(40),
+          target: z.enum(["campaign_hero", "category_banner", "product_image"]),
+          bannerId: z.enum(["protein", "preworkout", "creatine", "vitamins", "gear"]).optional(),
+          productId: z.number().int().positive().optional(),
+          headline: z.string().max(140).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const cleanB64 = input.imageBase64.replace(/^data:image\/[^;]+;base64,/, "");
+        const buf = Buffer.from(cleanB64, "base64");
+        const saved = await persistProductImageBuffer(
+          buf,
+          `ai-design-${input.target}-${Date.now().toString(36)}`,
+          input.mimeType
+        );
+
+        const ctx = await buildLiveStoreContext();
+        let rawActions: AiCommanderAction[] = [];
+        let title = "نشر تصميم الذكاء الاصطناعي";
+        let summary = "تطبيق الصورة المصممة بالذكاء الاصطناعي على المتجر";
+
+        if (input.target === "campaign_hero") {
+          title = "تعيين تصميم AI كبوستر العرض الرئيسي";
+          summary = "تحديث صورة بوستر الواجهة الرئيسية بتصميم الاستوديو الذكي";
+          const currentCampaign = ctx.homeConfig.campaign;
+          rawActions = [
+            {
+              type: "update_home_campaign",
+              campaign: {
+                enabled: true,
+                theme: currentCampaign?.enabled ? currentCampaign.theme : "default",
+                announcementText: currentCampaign?.announcementText,
+                badgeText: currentCampaign?.badgeText || "SOLE AI STUDIO • عرض حصري",
+                heroHeadline: input.headline?.trim() || currentCampaign?.heroHeadline || "أقوى عروض SOLE الحصرية",
+                heroHighlight: currentCampaign?.heroHighlight,
+                heroSubtitle: currentCampaign?.heroSubtitle,
+                heroCtaLabel: currentCampaign?.heroCtaLabel || "تسوّق العرض الآن",
+                heroCtaHref: currentCampaign?.heroCtaHref || "/store",
+                discountBadge: currentCampaign?.discountBadge,
+                promoBannerTitle: currentCampaign?.promoBannerTitle,
+                promoBannerSubtitle: currentCampaign?.promoBannerSubtitle,
+                promoCouponCode: currentCampaign?.promoCouponCode,
+                heroImageUrl: saved.url,
+                replaceHero360: true,
+                endsAt: currentCampaign?.endsAt ?? null,
+              },
+            },
+          ];
+        } else if (input.target === "category_banner" && input.bannerId) {
+          title = `تحديث بانر قسم (${input.bannerId}) بتصميم AI`;
+          summary = `نشر البانر الجديد في قسم الواجهة الرئيسية`;
+          rawActions = [
+            {
+              type: "update_category_banners",
+              overrides: { [input.bannerId as AiCategoryBannerId]: saved.url },
+            },
+          ];
+        } else if (input.target === "product_image" && input.productId) {
+          const prod = ctx.productsById.get(input.productId);
+          if (!prod) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "المنتج المحدد غير موجود" });
+          }
+          title = `تحديث صورة منتج «${prod.name}» بتصميم AI`;
+          summary = `تعيين الصورة المصممة كصورة رئيسية للمنتج`;
+          rawActions = [
+            {
+              type: "update_product_details",
+              items: [{ productId: prod.id, imageUrl: saved.url }],
+            },
+          ];
+        } else {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "حدد مكان النشر المطلوب بشكل صحيح" });
+        }
+
+        const compiled = compileAiProposal({
+          title,
+          summary,
+          rawActions,
+          productsById: ctx.productsById,
+          coupons: ctx.coupons,
+          homeConfig: ctx.homeConfig,
+          settings: ctx.settings,
+        });
+        if (!compiled) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "تعذر تجهيز خطة النشر" });
+        }
+
+        const executed = await executeApprovedAiProposal({
+          proposalId: compiled.proposalId,
+          title: compiled.title,
+          summary: compiled.summary,
+          actions: compiled.actions,
+          issuedAt: compiled.issuedAt,
+          approvalToken: compiled.approvalToken,
+          campaignHeroImageUrl: input.target === "campaign_hero" ? saved.url : null,
+          replaceHero360: input.target === "campaign_hero",
+        });
+
+        return {
+          url: saved.url,
+          snapshot: executed.snapshot,
+          details: executed.details,
+        };
       }),
   }),
 
@@ -1786,7 +1981,10 @@ export const appRouter = router({
       return {
         instapayNumber: s['instapay_number'] || '',
         vodafoneCashNumber: s['vodafone_cash_number'] || '',
-        storeName: s['store_name'] || 'SOLE Nutrition',
+        storeName:
+          s['store_name'] && s['store_name'].trim() && s['store_name'].trim() !== 'SOLE Nutrition'
+            ? s['store_name'].trim()
+            : 'A2Z',
         whatsappNumber: s['whatsapp_number'] || '',
         supportEmail: s['support_email'] || '',
         socialInstagram: s['social_instagram'] || '',

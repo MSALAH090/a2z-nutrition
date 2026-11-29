@@ -47,7 +47,7 @@ export default function PolicyPage() {
     staleTime: 60_000,
   });
 
-  const storeName = paymentInfo?.storeName || "SOLE Nutrition";
+  const storeName = paymentInfo?.storeName || "A2Z";
   const whatsapp = normalizeWhatsApp(paymentInfo?.whatsappNumber);
   const supportEmail = (paymentInfo?.supportEmail || "").trim();
   const freeShippingThreshold = storeConfig?.freeShippingThreshold ?? 500;

@@ -25,9 +25,9 @@ const LAB_BANNERS: LabCategoryBanner[] = [
     subtitleAr: "أنقى تركيبات الواي أيزوليت والضخامة العضلية",
     telemetryTag: "25G ISOLATE • ULTRA PURE",
     categories: ["بروتين"],
-    imageUrl: "/banners/banner-protein.jpg?v=4",
-    accentColor: "#f5cd58",
-    accentGlow: "rgba(245, 205, 88, 0.55)",
+    imageUrl: "/banners/banner-protein.jpg?v=6",
+    accentColor: "#22c55e",
+    accentGlow: "rgba(34, 197, 94, 0.55)",
   },
   {
     id: "preworkout",
@@ -37,7 +37,7 @@ const LAB_BANNERS: LabCategoryBanner[] = [
     subtitleAr: "تركيز ذهني حاد، ضخ دم فائق، وأداء متفجر",
     telemetryTag: "HIGH VOLTAGE • PUMP MATRIX",
     categories: ["بري وورك أوت وسيترولين", "حوارق دهون وطاقة"],
-    imageUrl: "/banners/banner-preworkout.jpg?v=4",
+    imageUrl: "/banners/banner-preworkout.jpg?v=6",
     accentColor: "#ff5c4d",
     accentGlow: "rgba(255, 92, 77, 0.55)",
   },
@@ -49,25 +49,13 @@ const LAB_BANNERS: LabCategoryBanner[] = [
     subtitleAr: "قوة انفجارية قصوى ورفع للأوزان بتركيبات ميكرونايزد",
     telemetryTag: "5G MICRONIZED • MAX ATP",
     categories: ["كرياتين"],
-    imageUrl: "/banners/banner-creatine.jpg?v=4",
+    imageUrl: "/banners/banner-creatine.jpg?v=6",
     accentColor: "#38bdf8",
     accentGlow: "rgba(56, 189, 248, 0.55)",
   },
   {
-    id: "recovery",
-    index: "04",
-    titleEn: "AMINO & RECOVERY",
-    titleAr: "الأحماض والاستشفاء",
-    subtitleAr: "استشفاء عضلي سريع وترطيب متواصل طوال التمرين",
-    telemetryTag: "BCAA + EAA • BIO RECOVERY",
-    categories: ["أحماض أمينية واستشفاء"],
-    imageUrl: "/banners/banner-recovery.jpg?v=4",
-    accentColor: "#34d399",
-    accentGlow: "rgba(52, 211, 153, 0.52)",
-  },
-  {
     id: "vitamins",
-    index: "05",
+    index: "04",
     titleEn: "VITAMINS & WELLNESS",
     titleAr: "الفيتامينات والصحة",
     subtitleAr: "دعم المناعة، النوم العميق، وصحة المفاصل يومياً",
@@ -79,7 +67,7 @@ const LAB_BANNERS: LabCategoryBanner[] = [
   },
   {
     id: "gear",
-    index: "06",
+    index: "05",
     titleEn: "PRO GYM GEAR",
     titleAr: "معدات الجيم الاحترافية",
     subtitleAr: "أحزمة جلد طبيعي، سترابس، وشيكرات بتصميم فاخر",
@@ -98,9 +86,10 @@ interface SoleLabShowcaseProps {
     imageUrl?: string;
     nicheImageUrl?: string | null;
   }>;
+  bannerOverrides?: Record<string, string>;
 }
 
-export function SoleLabShowcase({ products }: SoleLabShowcaseProps) {
+export function SoleLabShowcase({ products, bannerOverrides }: SoleLabShowcaseProps) {
   const countByBannerId = useMemo(() => {
     const map: Record<string, number> = {};
     for (const banner of LAB_BANNERS) {
@@ -149,7 +138,7 @@ export function SoleLabShowcase({ products }: SoleLabShowcaseProps) {
                 <article className="sole-lab-banner-frame relative min-h-[340px] w-full aspect-[4/3] sm:aspect-[16/9] md:min-h-[430px] lg:aspect-[21/9.6] bg-[#07090d]">
                   {/* Full-bleed 8K SOLE Lab CGI Artwork */}
                   <img
-                    src={banner.imageUrl}
+                    src={bannerOverrides?.[banner.id] || banner.imageUrl}
                     alt={`${banner.titleAr} — ${banner.titleEn}`}
                     loading={bannerIdx < 2 ? "eager" : "lazy"}
                     fetchPriority={bannerIdx === 0 ? "high" : undefined}
