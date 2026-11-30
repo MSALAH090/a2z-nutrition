@@ -83,10 +83,10 @@ export function SiteHeader() {
     <>
       <header
         className={cn(
-          "gpu-layer fixed inset-x-0 top-0 z-50 pt-safe border-b transition-colors duration-150",
+          "fixed inset-x-0 top-0 z-50 pt-safe border-b bg-background transition-colors duration-150",
           scrolled
-            ? "border-primary/25 bg-background/98 shadow-[0_4px_18px_rgba(0,0,0,0.45)]"
-            : "border-primary/15 bg-background/96"
+            ? "border-primary/30 shadow-[0_4px_16px_rgba(0,0,0,0.4)]"
+            : "border-primary/15"
         )}
       >
         <div
