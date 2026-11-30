@@ -68,9 +68,9 @@ export function AppSidebar({
         className="flex w-[86vw] max-w-[340px] flex-col border-l border-primary/20 bg-[#0d1015] p-0 text-[#f4f0e6]"
       >
         {/* Luxury Obsidian-Gold Header */}
-        <SheetHeader className="border-b border-primary/15 bg-gradient-to-b from-primary/10 via-[#12161d] to-[#0d1015] px-5 py-4 text-right">
-          <div className="flex items-center gap-3 pl-7">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/15 shadow-[0_0_16px_rgba(242,202,80,0.2)]">
+        <SheetHeader className="border-b border-primary/15 bg-[#11141b] px-5 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-4 text-right">
+          <div className="flex items-center gap-3 pl-8">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/15">
               <BrandLogo size={26} />
             </div>
             <div className="min-w-0">
@@ -227,7 +227,7 @@ export function AppSidebar({
         </div>
 
         {/* Footer Theme Switcher */}
-        <div className="border-t border-primary/15 bg-[#0a0c10] px-4 py-3 pb-safe flex items-center justify-between">
+        <div className="border-t border-primary/15 bg-[#0a0c10] px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom,0px))] flex items-center justify-between">
           <span className="text-xs text-white/65">مظهر التطبيق</span>
           <button
             type="button"

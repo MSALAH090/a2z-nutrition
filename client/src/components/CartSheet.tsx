@@ -34,9 +34,9 @@ export function CartSheet() {
     <Sheet open={isOpen} onOpenChange={(v) => !v && closeCart()}>
       <SheetContent
         side="left"
-        className="flex w-full max-w-md flex-col border-r border-primary/20 bg-card/98 p-0 backdrop-blur-xl"
+        className="flex w-full max-w-md flex-col border-r border-primary/20 bg-card p-0"
       >
-        <SheetHeader className="border-b border-primary/15 px-5 py-4 text-right">
+        <SheetHeader className="border-b border-primary/15 px-5 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-4 text-right">
           <SheetTitle className="gold-text font-serif text-xl font-extrabold flex items-center gap-2">
             <ShoppingBag className="size-5 text-primary" />
             سلة المشتريات

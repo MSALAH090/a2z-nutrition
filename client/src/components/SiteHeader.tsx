@@ -131,7 +131,7 @@ export function SiteHeader() {
             </button>
 
             <Link href="/" className="flex items-center gap-2.5 min-w-0 group">
-              <div className="flex size-10 items-center justify-center rounded-xl border border-primary/35 bg-gradient-to-br from-primary/20 via-card to-background shadow-[0_0_16px_rgba(242,202,80,0.16)] transition-transform duration-150 group-hover:scale-105 shrink-0">
+              <div className="flex size-10 items-center justify-center rounded-xl border border-primary/35 bg-card transition-transform duration-150 group-hover:scale-105 shrink-0">
                 <BrandLogo size={28} />
               </div>
               <BrandWordmark storeName={storeName} size="md" showTagline />

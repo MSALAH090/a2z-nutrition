@@ -121,7 +121,7 @@ export function BrandWordmark({
           <span className="a2z-letter">A</span>
           <span className="a2z-num">2</span>
           <span className="a2z-letter">Z</span>
-          <span className="ml-1.5 text-[9px] sm:text-[10px] font-bold tracking-[0.32em] text-primary/80 uppercase self-center">
+          <span className="font-sans ml-1.5 text-[10px] sm:text-[11px] font-extrabold tracking-[0.2em] text-primary uppercase self-center">
             ELITE
           </span>
         </span>
