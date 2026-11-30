@@ -1,6 +1,6 @@
-const STATIC_CACHE = "sole-static-v13";
-const IMAGE_CACHE = "sole-images-v13";
-const RUNTIME_CACHE = "sole-runtime-v13";
+const STATIC_CACHE = "sole-static-v14";
+const IMAGE_CACHE = "sole-images-v14";
+const RUNTIME_CACHE = "sole-runtime-v14";
 const ACTIVE_CACHES = [STATIC_CACHE, IMAGE_CACHE, RUNTIME_CACHE];
 
 const PRECACHE_VISUALS = [
@@ -58,8 +58,12 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.protocol !== "http:" && url.protocol !== "https:") return;
 
-  // Never intercept any /api/* routes (tRPC, SSE /api/store-events, OAuth, bootstrap) so Admin updates are always live
-  if (url.pathname.startsWith("/api/")) {
+  // Never intercept /api/*, /manus-storage/* (307 redirects break iOS Safari SW images), or /uploads/*
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/manus-storage/") ||
+    url.pathname.startsWith("/uploads/")
+  ) {
     return;
   }
 
@@ -104,32 +108,26 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. Product Photos, Cutouts, Basalt Wall Textures, Banners & Uploads: CacheFirst (0ms disk read)
+  // 3. Local Static Product Photos, Cutouts, Basalt Wall Textures & Banners: CacheFirst (skip redirected/cloud paths)
   const isImageExtension = /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(url.pathname);
   const isStoreImage =
     url.origin === self.location.origin &&
-    (request.destination === "image" ||
-      url.pathname.startsWith("/products-cutout/") ||
+    (url.pathname.startsWith("/products-cutout/") ||
       url.pathname.startsWith("/textures/") ||
       url.pathname.startsWith("/banners/") ||
-      url.pathname.startsWith("/uploads/") ||
       (url.pathname.startsWith("/products/") && isImageExtension));
 
   if (isStoreImage) {
     event.respondWith(
       caches.open(IMAGE_CACHE).then(async (cache) => {
         const cached = await cache.match(request);
-        const networkFetch = fetch(request)
-          .then((res) => {
-            if (res && res.status === 200) {
-              cache.put(request, res.clone());
-              void trimCache(IMAGE_CACHE, 240);
-            }
-            return res;
-          })
-          .catch(() => cached);
-
-        return cached || networkFetch;
+        if (cached) return cached;
+        const res = await fetch(request);
+        if (res && res.status === 200 && !res.redirected && res.type === "basic") {
+          cache.put(request, res.clone());
+          void trimCache(IMAGE_CACHE, 240);
+        }
+        return res;
       })
     );
     return;

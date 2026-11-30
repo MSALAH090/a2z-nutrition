@@ -5,6 +5,7 @@ import {
   generate2kStudioFromProductImages,
   generateBasaltNicheFromImageUrl,
 } from "@/lib/studioCutoutEngine";
+import { prepareImageForUpload } from "@/lib/compressImageForUpload";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -646,31 +647,21 @@ function ProductsTab() {
     }
   };
 
-  const handleGalleryFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleGalleryFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("حجم الصورة الإضافية يجب أن يكون أقل من 5 ميجا");
-      return;
-    }
-    const allowedMimes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"] as const;
-    type AllowedMime = (typeof allowedMimes)[number];
-    const mime = (allowedMimes.includes(file.type as AllowedMime) ? file.type : null) as AllowedMime | null;
-    if (!mime) {
-      toast.error("صيغة الصورة غير مدعومة");
+    if (file.size > 20 * 1024 * 1024) {
+      toast.error("حجم الصورة الإضافية كبير جداً (الحد الأقصى 20 ميجا)");
       return;
     }
     setUploadingGallery(true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = (reader.result as string).split(",")[1];
-      uploadGalleryMutation.mutate({
-        fileBase64: base64,
-        fileName: file.name,
-        mimeType: mime,
-      });
-    };
-    reader.readAsDataURL(file);
+    try {
+      const prepared = await prepareImageForUpload(file);
+      uploadGalleryMutation.mutate(prepared);
+    } catch (err: any) {
+      setUploadingGallery(false);
+      toast.error(err?.message || "تعذر تجهيز الصورة للرفع");
+    }
     if (galleryFileInputRef.current) galleryFileInputRef.current.value = "";
   };
 
@@ -763,29 +754,19 @@ function ProductsTab() {
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error("حجم الصورة كبير جداً (الحد الأقصى 10 ميجا)");
-      return;
-    }
-    const allowedMimes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"] as const;
-    type AllowedMime = (typeof allowedMimes)[number];
-    const mime = (allowedMimes.includes(file.type as AllowedMime) ? file.type : null) as AllowedMime | null;
-    if (!mime) {
-      toast.error("صيغة الصورة غير مدعومة (المسموح: JPG, PNG, WebP, GIF)");
+    if (file.size > 20 * 1024 * 1024) {
+      toast.error("حجم الصورة كبير جداً (الحد الأقصى 20 ميجا)");
       return;
     }
 
     setUploading(true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = (reader.result as string).split(",")[1];
-      uploadMutation.mutate({
-        fileBase64: base64,
-        fileName: file.name,
-        mimeType: mime,
-      });
-    };
-    reader.readAsDataURL(file);
+    try {
+      const prepared = await prepareImageForUpload(file);
+      uploadMutation.mutate(prepared);
+    } catch (err: any) {
+      setUploading(false);
+      toast.error(err?.message || "تعذر تجهيز الصورة للرفع");
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {

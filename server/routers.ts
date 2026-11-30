@@ -105,25 +105,28 @@ async function persistProductImageBuffer(
     const result = await storagePut(`products/${safeName}`, fileBuffer, detectedMime);
     return { url: result.url, key: result.key };
   } catch (err) {
-    console.warn("[Upload] Remote storage failed, falling back to local /uploads:", err);
-    try {
-      const uploadsDir = path.resolve(process.cwd(), "uploads");
-      await fs.promises.mkdir(uploadsDir, { recursive: true });
-      await fs.promises.writeFile(path.join(uploadsDir, safeName), fileBuffer);
-      return { url: `/uploads/${safeName}`, key: `uploads/${safeName}` };
-    } catch (fsErr) {
-      if (fileBuffer.byteLength <= 1_200_000) {
-        return {
-          url: `data:${detectedMime};base64,${fileBuffer.toString("base64")}`,
-          key: `inline/${safeName}`,
-        };
+    const isServerless = Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+    console.warn("[Upload] Remote storage failed:", err);
+    if (!isServerless) {
+      try {
+        const uploadsDir = path.resolve(process.cwd(), "uploads");
+        await fs.promises.mkdir(uploadsDir, { recursive: true });
+        await fs.promises.writeFile(path.join(uploadsDir, safeName), fileBuffer);
+        return { url: `/uploads/${safeName}`, key: `uploads/${safeName}` };
+      } catch (fsErr) {
+        console.warn("[Upload] Local disk write failed:", fsErr);
       }
-      console.error("[Upload] Disk write failed:", fsErr);
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "حجم الصورة كبير للاستضافة السحابية. يرجى تقليل حجمها لأقل من 1.2MB أو وضع رابط الصورة مباشرة.",
-      });
     }
+    if (fileBuffer.byteLength <= 1_400_000) {
+      return {
+        url: `data:${detectedMime};base64,${fileBuffer.toString("base64")}`,
+        key: `inline/${safeName}`,
+      };
+    }
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "تعذر رفع الصورة للتخزين السحابي حالياً وحجمها أكبر من 1.4MB. جرب تصغير حجمها أو أعد المحاولة.",
+    });
   }
 }
 
