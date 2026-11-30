@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Menu,
   Search,
@@ -8,6 +8,7 @@ import {
   Sun,
   Heart,
   Crown,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link, useLocation } from "wouter";
@@ -47,10 +48,34 @@ function ThemeToggle() {
 export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [location, setLocation] = useLocation();
   const { count, openCart } = useCart();
   const { count: favCount } = useFavorites();
   const { isAuthenticated } = useAuth();
+
+  useEffect(() => {
+    setSearchOpen(false);
+  }, [location]);
+
+  const handleToggleSearch = () => {
+    setSearchOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        requestAnimationFrame(() => searchInputRef.current?.focus());
+      }
+      return next;
+    });
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    setSearchOpen(false);
+    setLocation(q ? `/store?search=${encodeURIComponent(q)}&view=grid` : "/store?view=grid");
+  };
 
   const { data: paymentInfo } = trpc.settings.paymentInfo.useQuery(undefined, {
     refetchOnWindowFocus: false,
@@ -153,16 +178,22 @@ export function SiteHeader() {
 
         {/* Actions */}
         <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
-          <Link href="/store">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="بحث"
-              className="size-9 rounded-full text-muted-foreground hover:bg-primary/10 hover:text-primary"
-            >
-              <Search className="size-[19px]" />
-            </Button>
-          </Link>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="بحث"
+            aria-expanded={searchOpen}
+            onClick={handleToggleSearch}
+            className={cn(
+              "size-9 rounded-full transition-colors",
+              searchOpen
+                ? "bg-primary/15 text-primary"
+                : "text-muted-foreground hover:bg-primary/10 hover:text-primary"
+            )}
+          >
+            {searchOpen ? <X className="size-[19px]" /> : <Search className="size-[19px]" />}
+          </Button>
 
           <Link href="/favorites" className="hidden md:inline-flex">
             <Button
@@ -210,6 +241,47 @@ export function SiteHeader() {
           </Button>
         </div>
         </div>
+
+        {searchOpen && (
+          <div className="border-t border-primary/15 bg-background px-4 py-3 md:px-8">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="mx-auto flex max-w-2xl items-center gap-2"
+            >
+              <div className="flex h-11 flex-1 items-center gap-2 rounded-xl border border-primary/35 bg-card px-3 focus-within:border-primary">
+                <Search className="size-4 shrink-0 text-primary" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  enterKeyHint="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="ابحث عن مكمل، نكهة، ماركة، أو هدف..."
+                  className="min-w-0 flex-1 bg-transparent text-base md:text-sm text-foreground placeholder:text-muted-foreground/75 focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="مسح النص"
+                    onClick={() => {
+                      setSearchQuery("");
+                      searchInputRef.current?.focus();
+                    }}
+                    className="flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                  >
+                    <X className="size-4" />
+                  </button>
+                )}
+              </div>
+              <Button
+                type="submit"
+                className="btn-luxury-gold h-11 rounded-xl px-4 text-sm font-bold shrink-0"
+              >
+                بحث
+              </Button>
+            </form>
+          </div>
+        )}
       </header>
 
       <AppSidebar

@@ -499,7 +499,7 @@ export default function Store() {
           onResetFilters={resetFilters}
         />
       ) : (
-        <main className="pt-20 md:pt-24 pb-10">
+        <main className="pt-[calc(4.25rem+env(safe-area-inset-top,0px))] md:pt-[calc(5rem+env(safe-area-inset-top,0px))] pb-10">
           <div className="mx-auto max-w-7xl px-4 md:px-8 space-y-5">
             {/* 1. Luxury Search Bar + Basalt Gallery Toggle + Gold Filter Trigger */}
               <div className="flex items-center gap-2.5 pt-4 md:pt-5">

@@ -217,7 +217,7 @@ export default function ProductDetail() {
       <SiteHeader />
       <CartSheet />
 
-      <main className="pt-20 md:pt-24 pb-12">
+      <main className="pt-[calc(4.75rem+env(safe-area-inset-top,0px))] md:pt-[calc(5.5rem+env(safe-area-inset-top,0px))] pb-12">
         <div className="mx-auto max-w-7xl px-4 md:px-8">
           {/* Breadcrumb */}
           <nav className="mb-6 flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">

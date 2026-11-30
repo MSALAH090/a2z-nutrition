@@ -503,7 +503,7 @@ export default function Checkout() {
       <SiteHeader />
       <CartSheet />
 
-      <main className="pt-20 md:pt-24 pb-12">
+      <main className="pt-[calc(4.75rem+env(safe-area-inset-top,0px))] md:pt-[calc(5.5rem+env(safe-area-inset-top,0px))] pb-12">
         <div className="mx-auto max-w-7xl px-4 md:px-8">
           <nav className="mb-5 flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">
             <Link href="/"><span className="hover:text-primary">الرئيسية</span></Link>

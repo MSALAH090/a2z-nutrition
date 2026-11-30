@@ -91,7 +91,7 @@ export default function PolicyPage() {
       <SiteHeader />
       <CartSheet />
 
-      <main className="pt-22 md:pt-26 pb-16">
+      <main className="pt-[calc(5rem+env(safe-area-inset-top,0px))] md:pt-[calc(5.75rem+env(safe-area-inset-top,0px))] pb-16">
         <div className="mx-auto max-w-4xl px-4 md:px-8 space-y-6">
           <nav className="flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">
             <Link href="/"><span className="hover:text-primary">الرئيسية</span></Link>

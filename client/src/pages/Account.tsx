@@ -420,7 +420,7 @@ export default function Account() {
       <SiteHeader />
       <CartSheet />
 
-      <main className="pt-20 md:pt-24 pb-12">
+      <main className="pt-[calc(4.75rem+env(safe-area-inset-top,0px))] md:pt-[calc(5.5rem+env(safe-area-inset-top,0px))] pb-12">
         <div className="mx-auto max-w-5xl px-4 md:px-8">
           <h1 className="gold-text mb-6 font-serif text-2xl sm:text-3xl font-extrabold">حسابي VIP</h1>
 
