@@ -40,16 +40,65 @@ export function formatEgp(value: number) {
   return `${egpFormatter.format(value)} ج.م`;
 }
 
-function getSpecPills(product: ProductCardItem): string[] {
+export function extractServingsLabel(product: {
+  category?: string | null;
+  nutritionFacts?: string | null;
+  colorway?: string | null;
+  name?: string | null;
+}): string | null {
+  const cat = (product.category || "").trim();
+  if (/إكسسوارات|gear|accessories/i.test(cat)) return null;
+
+  const sources = [product.nutritionFacts, product.colorway, product.name].filter(
+    (s): s is string => typeof s === "string" && s.trim().length > 0
+  );
+
+  for (const raw of sources) {
+    const text = raw.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+    const labeled = text.match(/(?:عدد\s*الحصص|الحصص|السيرفات|السرفات)\s*[:：\-]?\s*(\d{1,4})/i);
+    if (labeled?.[1]) {
+      const n = Number(labeled[1]);
+      if (n > 0 && n <= 1000) return `${n} سيرف`;
+    }
+    const unitMatch = text.match(
+      /(\d{1,4})\s*(?:حصة|حصص|سيرف(?:ينج|نج)?|سرف(?:ات)?|سكوب|servings?|srv\b|scoops?)/i
+    );
+    if (unitMatch?.[1]) {
+      const n = Number(unitMatch[1]);
+      if (n > 0 && n <= 1000) return `${n} سيرف`;
+    }
+  }
+
+  for (const raw of sources) {
+    const text = raw.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+    const pillMatch = text.match(
+      /(\d{1,4})\s*(?:قرصاً?|أقراص|كبسولة|كبسولات|tablets?|veg\s*capsules?|capsules?|softgels?|caps\b|tabs\b)/i
+    );
+    if (pillMatch?.[1]) {
+      const n = Number(pillMatch[1]);
+      if (n > 0 && n <= 1000) return `${n} سيرف`;
+    }
+  }
+
+  return null;
+}
+
+function getSpecPills(product: ProductCardItem, hasServings: boolean): string[] {
   const pills: string[] = [];
   if (product.colorway) {
-    const parts = product.colorway.split(/[—–\-•|]/).map((s) => s.trim()).filter(Boolean);
-    if (parts[0]) pills.push(parts[0].slice(0, 18));
+    const parts = product.colorway
+      .split(/[—–\-•|]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const chosen = hasServings
+      ? parts.find((p) => !/(?:حصة|حصص|سيرف|سرف|servings?)/i.test(p))
+      : parts[0];
+    if (chosen) pills.push(chosen.slice(0, 18));
   }
   if (product.category && pills.length < 2) {
     pills.push(product.category);
   }
-  if (pills.length < 2) {
+  if (pills.length < 2 && !hasServings) {
     pills.push("أصلي 100%");
   }
   return pills.slice(0, 2);
@@ -73,7 +122,8 @@ export const ProductCard = memo(function ProductCard({
   const [justAdded, setJustAdded] = useState(false);
 
   const favorited = isFavorite(product.id);
-  const specPills = getSpecPills(product);
+  const servingsLabel = extractServingsLabel(product);
+  const specPills = getSpecPills(product, Boolean(servingsLabel));
   const stock = typeof product.stock === "number" ? product.stock : 10;
   const isOutOfStock = stock <= 0;
   const isLowStock = stock > 0 && stock <= 3;
@@ -201,8 +251,13 @@ export const ProductCard = memo(function ProductCard({
           {product.name}
         </h3>
 
-        {/* Spec Pills */}
+        {/* Spec Pills + Servings Count */}
         <div className="mt-2 mb-3 flex flex-wrap items-center gap-1">
+          {servingsLabel && (
+            <span className="inline-flex items-center rounded-md border border-primary/40 bg-primary/15 px-2 py-0.5 text-[10px] font-extrabold text-primary tabular-price">
+              {servingsLabel}
+            </span>
+          )}
           {specPills.map((pill) => (
             <span
               key={pill}

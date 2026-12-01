@@ -15,7 +15,7 @@ import { Link, useParams } from "wouter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { CartSheet } from "@/components/CartSheet";
-import { ProductCard, formatEgp } from "@/components/ProductCard";
+import { ProductCard, formatEgp, extractServingsLabel } from "@/components/ProductCard";
 import { LuxuryStudioImage } from "@/components/LuxuryStudioImage";
 import { ProductReviewsSection } from "@/components/ProductReviewsSection";
 import { Button } from "@/components/ui/button";
@@ -331,6 +331,11 @@ export default function ProductDetail() {
                 <span className="rounded-full border border-border bg-card px-3 py-0.5 text-xs font-medium text-muted-foreground">
                   {product.category}
                 </span>
+                {extractServingsLabel(product) && (
+                  <span className="rounded-full border border-primary/40 bg-primary/15 px-3 py-0.5 text-xs font-extrabold text-primary tabular-price">
+                    {extractServingsLabel(product)}
+                  </span>
+                )}
               </div>
 
               <h1 className="mt-3 font-serif text-2xl sm:text-3xl md:text-4xl font-extrabold leading-tight">
