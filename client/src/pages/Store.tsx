@@ -31,6 +31,7 @@ const DEFAULT_BRANDS = [
 ];
 const DEFAULT_CATEGORIES = [
   "بروتين",
+  "ماس جينر",
   "كرياتين",
   "بري وورك أوت وسيترولين",
   "أحماض أمينية واستشفاء",
@@ -361,7 +362,12 @@ export default function Store() {
     }
     if (selectedCategories.length > 0) {
       const catSet = new Set(selectedCategories);
-      list = list.filter((p) => catSet.has(p.category));
+      const includeMass = catSet.has("ماس جينر");
+      list = list.filter(
+        (p) =>
+          catSet.has(p.category) ||
+          (includeMass && /mass\s*gainer|serious\s*mass|ماس\s*جينر|زيادة\s*وزن/i.test(`${p.name} ${p.colorway || ""}`))
+      );
     }
     if (selectedPriceRange) {
       const { min, max } = selectedPriceRange;
@@ -410,10 +416,8 @@ export default function Store() {
 
   const selectSingleCategoryPill = (cat: string | null) => {
     const next = cat ? [cat] : [];
-    const nextView: "wall" | "grid" = cat ? "wall" : viewMode;
     setSelectedCategories(next);
-    if (cat) setViewMode("wall");
-    syncUrl({ categories: next, view: nextView });
+    syncUrl({ categories: next, view: viewMode });
   };
 
   const handleViewModeChange = (nextView: "wall" | "grid") => {

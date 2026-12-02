@@ -56,10 +56,11 @@ const ASPECT_OPTIONS: Array<{ id: AiDesignAspectRatio; label: string; hint: stri
 
 const BANNER_OPTIONS: Array<{ id: AiCategoryBannerId; label: string }> = [
   { id: "protein", label: "01 — البروتين والضخامة" },
-  { id: "preworkout", label: "02 — طاقة قبل التمرين" },
-  { id: "creatine", label: "03 — الكرياتين والقوة" },
-  { id: "vitamins", label: "04 — الفيتامينات والصحة" },
-  { id: "gear", label: "05 — معدات الجيم" },
+  { id: "massgainer", label: "02 — الماس جينر والضخامة" },
+  { id: "preworkout", label: "03 — طاقة قبل التمرين" },
+  { id: "creatine", label: "04 — الكرياتين والقوة" },
+  { id: "vitamins", label: "05 — الفيتامينات والصحة" },
+  { id: "gear", label: "06 — معدات الجيم" },
 ];
 
 const CREATE_CHIPS = [

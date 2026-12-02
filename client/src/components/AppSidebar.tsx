@@ -37,6 +37,7 @@ type AppSidebarProps = {
 
 const CATEGORIES = [
   { label: "بروتين", sub: "واي وأيزوليت وضخامة", href: `/store?category=${encodeURIComponent("بروتين")}`, icon: Dumbbell },
+  { label: "ماس جينر", sub: "زيادة وزن وضخامة عضلية", href: `/store?category=${encodeURIComponent("ماس جينر")}`, icon: Activity },
   { label: "كرياتين", sub: "مونوهيدرات وHCL", href: `/store?category=${encodeURIComponent("كرياتين")}`, icon: Atom },
   { label: "بري وورك أوت وسيترولين", sub: "طاقة وبامب قوي", href: `/store?category=${encodeURIComponent("بري وورك أوت وسيترولين")}`, icon: Zap },
   { label: "حوارق دهون وطاقة", sub: "كارنيتين وتنشيف", href: `/store?category=${encodeURIComponent("حوارق دهون وطاقة")}`, icon: Flame },

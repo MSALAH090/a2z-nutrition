@@ -47,6 +47,7 @@ export interface AiExtractedProduct {
 
 const ALLOWED_CATEGORIES = [
   "بروتين",
+  "ماس جينر",
   "كرياتين",
   "بري وورك أوت وسيترولين",
   "أحماض أمينية واستشفاء",

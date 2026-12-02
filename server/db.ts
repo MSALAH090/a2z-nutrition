@@ -133,7 +133,7 @@ export function parseHomeLayoutConfig(raw?: string | null): HomeLayoutConfig {
     const bundleDiscountPct = Number.isFinite(rawDisc)
       ? Math.max(0, Math.min(60, Math.round(rawDisc)))
       : 0;
-    const allowedBannerIds = new Set(["protein", "preworkout", "creatine", "vitamins", "gear"]);
+    const allowedBannerIds = new Set(["protein", "massgainer", "preworkout", "creatine", "vitamins", "gear"]);
     const categoryBannerOverrides: Record<string, string> = {};
     if (parsed.categoryBannerOverrides && typeof parsed.categoryBannerOverrides === "object") {
       for (const [k, v] of Object.entries(parsed.categoryBannerOverrides)) {

@@ -131,7 +131,7 @@ export type AiOrderStatus =
   | "cancelled"
   | "returned";
 
-export type AiCategoryBannerId = "protein" | "preworkout" | "creatine" | "vitamins" | "gear";
+export type AiCategoryBannerId = "protein" | "massgainer" | "preworkout" | "creatine" | "vitamins" | "gear";
 
 export type AiDesignAspectRatio = "4:5" | "16:9" | "1:1" | "9:16";
 

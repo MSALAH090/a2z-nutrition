@@ -1874,7 +1874,7 @@ export const appRouter = router({
           imageBase64: z.string().min(20).max(16_000_000),
           mimeType: z.string().min(5).max(40),
           target: z.enum(["campaign_hero", "category_banner", "product_image"]),
-          bannerId: z.enum(["protein", "preworkout", "creatine", "vitamins", "gear"]).optional(),
+          bannerId: z.enum(["protein", "massgainer", "preworkout", "creatine", "vitamins", "gear"]).optional(),
           productId: z.number().int().positive().optional(),
           headline: z.string().max(140).optional(),
         })

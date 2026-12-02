@@ -92,6 +92,7 @@ const COMMANDER_MODELS = [
 
 const ALLOWED_PRODUCT_CATEGORIES = new Set([
   "بروتين",
+  "ماس جينر",
   "كرياتين",
   "بري وورك أوت وسيترولين",
   "أحماض أمينية واستشفاء",
@@ -103,6 +104,7 @@ const ALLOWED_PRODUCT_CATEGORIES = new Set([
 
 const VALID_BANNER_IDS = new Set<AiCategoryBannerId>([
   "protein",
+  "massgainer",
   "preworkout",
   "creatine",
   "vitamins",
@@ -111,6 +113,7 @@ const VALID_BANNER_IDS = new Set<AiCategoryBannerId>([
 
 const BANNER_LABELS_AR: Record<AiCategoryBannerId, string> = {
   protein: "بانر قسم البروتين والضخامة",
+  massgainer: "بانر قسم الماس جينر والضخامة",
   preworkout: "بانر قسم طاقة قبل التمرين",
   creatine: "بانر قسم الكرياتين والقوة",
   vitamins: "بانر قسم الفيتامينات والصحة",

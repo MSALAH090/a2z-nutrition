@@ -73,6 +73,15 @@ const COLLECTION_THEMES: Record<string, CollectionTheme> = {
     arSubtitle: "أنقى عزلات الواي أيزوليت لبناء عضلي صافي واستشفاء متكامل.",
     accentHex: "#eed2b5",
   },
+  "ماس جينر": {
+    code: "SPORTS NUTRITION · COLLECTION N°3",
+    enPrefix: "The",
+    enItalic: "mass",
+    enSuffix: "collection",
+    arTitle: "مجموعة الماس جينر والضخامة القصوى",
+    arSubtitle: "أقوى تركيبات زيادة الوزن والسعرات والضخامة العضلية السريعة.",
+    accentHex: "#f5b882",
+  },
   "بري وورك أوت وسيترولين": {
     code: "SPORTS NUTRITION · COLLECTION N°3",
     enPrefix: "The",

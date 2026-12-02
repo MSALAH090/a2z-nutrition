@@ -1119,6 +1119,7 @@ export function AdminAiCommander() {
                             className="h-7 rounded-lg border border-border bg-background px-1.5 text-[10px]"
                           >
                             <option value="protein">بانر البروتين</option>
+                            <option value="massgainer">بانر الماس جينر</option>
                             <option value="preworkout">بانر الطاقة</option>
                             <option value="creatine">بانر الكرياتين</option>
                             <option value="vitamins">بانر الفيتامينات</option>

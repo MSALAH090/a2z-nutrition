@@ -30,8 +30,20 @@ const LAB_BANNERS: LabCategoryBanner[] = [
     accentGlow: "rgba(34, 197, 94, 0.55)",
   },
   {
-    id: "preworkout",
+    id: "massgainer",
     index: "02",
+    titleEn: "MASS GAINER",
+    titleAr: "الماس جينر والضخامة",
+    subtitleAr: "أقوى تركيبات زيادة الوزن والسعرات والضخامة العضلية السريعة",
+    telemetryTag: "HIGH CALORIE • EXTREME MASS",
+    categories: ["ماس جينر"],
+    imageUrl: "/banners/banner-massgainer.jpg?v=1",
+    accentColor: "#f97316",
+    accentGlow: "rgba(249, 115, 22, 0.55)",
+  },
+  {
+    id: "preworkout",
+    index: "03",
     titleEn: "PRE-WORKOUT",
     titleAr: "طاقة قبل التمرين",
     subtitleAr: "تركيز ذهني حاد، ضخ دم فائق، وأداء متفجر",
@@ -43,7 +55,7 @@ const LAB_BANNERS: LabCategoryBanner[] = [
   },
   {
     id: "creatine",
-    index: "03",
+    index: "04",
     titleEn: "CREATINE",
     titleAr: "الكرياتين والقوة",
     subtitleAr: "قوة انفجارية قصوى ورفع للأوزان بتركيبات ميكرونايزد",
@@ -55,7 +67,7 @@ const LAB_BANNERS: LabCategoryBanner[] = [
   },
   {
     id: "vitamins",
-    index: "04",
+    index: "05",
     titleEn: "VITAMINS & WELLNESS",
     titleAr: "الفيتامينات والصحة",
     subtitleAr: "دعم المناعة، النوم العميق، وصحة المفاصل يومياً",
@@ -67,7 +79,7 @@ const LAB_BANNERS: LabCategoryBanner[] = [
   },
   {
     id: "gear",
-    index: "05",
+    index: "06",
     titleEn: "PRO GYM GEAR",
     titleAr: "معدات الجيم الاحترافية",
     subtitleAr: "أحزمة جلد طبيعي، سترابس، وشيكرات بتصميم فاخر",
@@ -82,18 +94,33 @@ const LAB_BANNERS: LabCategoryBanner[] = [
 interface SoleLabShowcaseProps {
   products: Array<{
     id: number;
+    name?: string;
     category: string;
+    colorway?: string | null;
     imageUrl?: string;
     nicheImageUrl?: string | null;
   }>;
   bannerOverrides?: Record<string, string>;
 }
 
+const MASS_GAINER_RE = /mass\s*gainer|serious\s*mass|ماس\s*جينر|زيادة\s*وزن/i;
+
+function matchesBannerCategory(
+  p: { name?: string; category: string; colorway?: string | null },
+  categories: string[]
+): boolean {
+  if (categories.includes(p.category)) return true;
+  if (categories.includes("ماس جينر")) {
+    return MASS_GAINER_RE.test(`${p.name || ""} ${p.colorway || ""}`);
+  }
+  return false;
+}
+
 export function SoleLabShowcase({ products, bannerOverrides }: SoleLabShowcaseProps) {
   const countByBannerId = useMemo(() => {
     const map: Record<string, number> = {};
     for (const banner of LAB_BANNERS) {
-      map[banner.id] = products.filter((p) => banner.categories.includes(p.category)).length;
+      map[banner.id] = products.filter((p) => matchesBannerCategory(p, banner.categories)).length;
     }
     return map;
   }, [products]);
