@@ -467,6 +467,50 @@ describe("SOLE AI Commander — Approval Gate, Margin Guardrail & Campaigns", ()
       protein: "/uploads/new-protein-banner.jpg",
     });
   });
+
+  it("compiles bulk selling + purchase (costPrice) updates in one batch with accurate margin & profit shield", () => {
+    const productsById = makeSampleProducts();
+    const homeConfig = parseHomeLayoutConfig(null);
+    const prop = compileAiProposal({
+      title: "تحديث قائمة أسعار الشراء والبيع دفعة واحدة",
+      summary: "تحديث سعر الشراء وسعر البيع لمنتجين من كشف المورد",
+      rawActions: [
+        {
+          type: "update_product_prices",
+          reason: "تحديث كشف الأسعار الشهري",
+          items: [
+            // Product 1: new cost 1400, new price 2200 => profit 800 (36% margin, healthy!)
+            { productId: 1, newPrice: 2200, newCompareAtPrice: null, newCostPrice: 1400 },
+            // Product 2: new cost 1100, new price 1050 => loss -50 against NEW cost!
+            { productId: 2, newPrice: 1050, newCompareAtPrice: null, newCostPrice: 1100 },
+          ],
+        },
+      ],
+      productsById,
+      coupons: [],
+      homeConfig,
+      settings: {},
+    });
+
+    expect(prop).not.toBeNull();
+    expect(prop!.actions).toHaveLength(1);
+    const act = prop!.actions[0];
+    expect(act.type).toBe("update_product_prices");
+    if (act.type === "update_product_prices") {
+      expect(act.items[0].newCostPrice).toBe(1400);
+      expect(act.items[1].newCostPrice).toBe(1100);
+    }
+    expect(prop!.diffRows).toHaveLength(2);
+    expect(prop!.diffRows[0].field).toContain("سعر الشراء");
+    expect(prop!.diffRows[0].delta).toContain("36%");
+    expect(prop!.diffRows[0].warning).toBeUndefined();
+    expect(prop!.diffRows[1].warning).toContain("خسارة");
+    expect(prop!.marginWarnings.length).toBe(1);
+    expect(prop!.financialImpactSummary).toContain("تكلفة المخزون");
+    expect(
+      verifyApprovalToken(prop!.proposalId, prop!.actions, prop!.issuedAt, prop!.approvalToken).valid
+    ).toBe(true);
+  });
 });
 
 describe("AI Image Designer — Generation, Multi-Turn Conversational Editing & Fallbacks", () => {

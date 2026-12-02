@@ -36,6 +36,7 @@ import { formatEgp } from "@/components/ProductCard";
 import { CampaignPosterPreview } from "@/components/CampaignPosterPreview";
 import { AiCreativeDesignStudio } from "@/components/AiCreativeDesignStudio";
 import { broadcastStorefrontUpdate } from "@/lib/instantNavigation";
+import { prepareImageForUpload } from "@/lib/compressImageForUpload";
 import { escapeCsvCell } from "@/lib/orderExports";
 import {
   buildSeasonalCampaignPreset,
@@ -74,6 +75,11 @@ const QUICK_COMMANDS: Array<{
     label: "موجز المدير العام اليومي",
     prompt: "__BRIEFING__",
     icon: "briefing",
+  },
+  {
+    label: "تحديث ليسته أسعار شراء وبيع دفعة واحدة",
+    prompt: "دي ليسته الأسعار الجديدة (سعر الشراء / سعر البيع) — عدّلي أسعار البيع والتكلفة لكل المنتجات دي دفعة واحدة واحسبلي هامش الربح:\n",
+    icon: "price",
   },
   {
     label: "صمّم إعلان 8K لعرض الكرياتين",
@@ -339,27 +345,27 @@ export function AdminAiCommander() {
     }
   };
 
-  const handleChatImagePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChatImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !file.type.startsWith("image/")) return;
-    if (file.size > 12 * 1024 * 1024) {
-      toast.error("حجم الصورة المرفقة يجب أن يكون أقل من 12 ميجابايت");
+    if (file.size > 20 * 1024 * 1024) {
+      toast.error("حجم الصورة المرفقة يجب أن يكون أقل من 20 ميجابايت");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || "");
-      const base64 = dataUrl.split(",")[1] || "";
+    try {
+      const prepared = await prepareImageForUpload(file);
+      const dataUrl = `data:${prepared.mimeType};base64,${prepared.fileBase64}`;
       setAttachedImage({
         dataUrl,
-        base64,
-        mimeType: file.type || "image/jpeg",
-        name: file.name,
+        base64: prepared.fileBase64,
+        mimeType: prepared.mimeType,
+        name: prepared.fileName,
       });
-      toast.success("تم إرفاق الصورة — اكتب طلبك (مثلاً: اعمل صورة زي دي للعرض أو شيل العلبة اليمين)!");
-    };
-    reader.readAsDataURL(file);
+      toast.success("تم إرفاق الصورة — اكتب طلبك (مثلاً: حدّث أسعار الشراء والبيع من الكشف ده، أو صمّم صورة زي دي)!");
+    } catch (err: any) {
+      toast.error(err?.message || "تعذر قراءة الصورة المرفقة");
+    }
   };
 
   const handlePublishChatImage = async (
@@ -666,7 +672,14 @@ export function AdminAiCommander() {
               key={cmd.label}
               type="button"
               disabled={chatMutation.isPending || briefingQuery.isFetching}
-              onClick={() => void handleSend(cmd.prompt)}
+              onClick={() => {
+                if (cmd.prompt.endsWith("\n")) {
+                  setInput(cmd.prompt);
+                  toast.info("الصق ليسته الأسعار (أو ارفع صورة الكشف) ثم اضغط إرسال!");
+                  return;
+                }
+                void handleSend(cmd.prompt);
+              }}
               className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-background/75 px-3 py-1.5 text-[11.5px] font-semibold text-foreground/90 transition-all hover:border-primary hover:bg-primary/12 hover:text-primary disabled:opacity-50"
             >
               {cmd.icon === "briefing" && <TrendingUp className="size-3.5 text-primary" />}

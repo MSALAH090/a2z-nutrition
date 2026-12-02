@@ -157,6 +157,7 @@ export type AiCommanderAction =
         productId: number;
         newPrice: number;
         newCompareAtPrice: number | null;
+        newCostPrice?: number | null;
       }>;
     }
   | {

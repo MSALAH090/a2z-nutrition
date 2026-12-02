@@ -548,8 +548,11 @@ export function compileAiProposal(params: {
         productId: number;
         newPrice: number;
         newCompareAtPrice: number | null;
+        newCostPrice?: number | null;
       }> = [];
       let totalInventoryRetailDelta = 0;
+      let totalInventoryCostDelta = 0;
+      let costUpdatedCount = 0;
 
       for (const item of act.items || []) {
         const prod = params.productsById.get(Number(item.productId));
@@ -563,23 +566,36 @@ export function compileAiProposal(params: {
         const finalCompare =
           newCompareAtPrice !== null && newCompareAtPrice > newPrice ? newCompareAtPrice : null;
 
+        const rawCost =
+          item.newCostPrice !== null && item.newCostPrice !== undefined
+            ? Math.round(Number(item.newCostPrice))
+            : null;
+        const finalCost = rawCost !== null && Number.isFinite(rawCost) && rawCost > 0 ? rawCost : null;
+        const effectiveCost = finalCost !== null ? finalCost : prod.costPrice;
+
         validItems.push({
           productId: prod.id,
           newPrice,
           newCompareAtPrice: finalCompare,
+          ...(finalCost !== null ? { newCostPrice: finalCost } : {}),
         });
 
         const diff = newPrice - prod.price;
         const pct = prod.price > 0 ? Math.round((diff / prod.price) * 100) : 0;
-        const newProfit = newPrice - prod.costPrice;
+        const costDiff = finalCost !== null ? finalCost - prod.costPrice : 0;
+        const newProfit = newPrice - effectiveCost;
         const newMargin = newPrice > 0 ? Math.round((newProfit / newPrice) * 100) : 0;
         totalInventoryRetailDelta += diff * prod.stock;
+        if (finalCost !== null) {
+          costUpdatedCount++;
+          totalInventoryCostDelta += costDiff * prod.stock;
+        }
 
         let warning: string | undefined;
-        if (newPrice <= prod.costPrice) {
-          warning = `خسارة ${formatEgpPlain(Math.abs(newProfit))} للعلبة (التكلفة ${formatEgpPlain(prod.costPrice)})`;
+        if (newPrice <= effectiveCost) {
+          warning = `خسارة ${formatEgpPlain(Math.abs(newProfit))} للعلبة (التكلفة ${formatEgpPlain(effectiveCost)})`;
           marginWarnings.push(
-            `⚠️ درع حماية الأرباح: منتج «${prod.name}» هيصبح بسعر ${formatEgpPlain(newPrice)} وهو أقل من أو يساوي سعر التكلفة (${formatEgpPlain(prod.costPrice)}) — خسارة ${formatEgpPlain(Math.abs(newProfit))} للعلبة!`
+            `⚠️ درع حماية الأرباح: منتج «${prod.name}» هيصبح بسعر بيع ${formatEgpPlain(newPrice)} وهو أقل من أو يساوي سعر الشراء (${formatEgpPlain(effectiveCost)}) — خسارة ${formatEgpPlain(Math.abs(newProfit))} للعلبة!`
           );
         } else if (newMargin < 12) {
           warning = `هامش منخفض ${newMargin}% (ربح ${formatEgpPlain(newProfit)})`;
@@ -588,16 +604,31 @@ export function compileAiProposal(params: {
           );
         }
 
+        const beforeText =
+          finalCost !== null
+            ? `بيع ${formatEgpPlain(prod.price)} | شراء ${formatEgpPlain(prod.costPrice)}`
+            : prod.compareAtPrice
+              ? `${formatEgpPlain(prod.price)} (كان ${formatEgpPlain(prod.compareAtPrice)})`
+              : formatEgpPlain(prod.price);
+
+        const afterText =
+          finalCost !== null
+            ? `بيع ${formatEgpPlain(newPrice)}${finalCompare ? ` (بدلاً من ${formatEgpPlain(finalCompare)})` : ""} | شراء ${formatEgpPlain(finalCost)}`
+            : finalCompare
+              ? `${formatEgpPlain(newPrice)} (بدلاً من ${formatEgpPlain(finalCompare)})`
+              : formatEgpPlain(newPrice);
+
         diffRows.push({
           entity: prod.name,
-          field: finalCompare ? "سعر العرض (مع الشطب)" : "السعر",
-          before: prod.compareAtPrice
-            ? `${formatEgpPlain(prod.price)} (كان ${formatEgpPlain(prod.compareAtPrice)})`
-            : formatEgpPlain(prod.price),
-          after: finalCompare
-            ? `${formatEgpPlain(newPrice)} (بدلاً من ${formatEgpPlain(finalCompare)})`
-            : formatEgpPlain(newPrice),
-          delta: `${diff >= 0 ? "+" : ""}${formatEgpPlain(diff)} (${pct >= 0 ? "+" : ""}${pct}%) | هامش ${newMargin}%`,
+          field:
+            finalCost !== null
+              ? "سعر البيع + سعر الشراء"
+              : finalCompare
+                ? "سعر العرض (مع الشطب)"
+                : "السعر",
+          before: beforeText,
+          after: afterText,
+          delta: `ربح ${formatEgpPlain(newProfit)}/علبة (${newMargin}%) | فرق البيع ${diff >= 0 ? "+" : ""}${formatEgpPlain(diff)} (${pct >= 0 ? "+" : ""}${pct}%)`,
           warning,
         });
       }
@@ -609,8 +640,13 @@ export function compileAiProposal(params: {
           items: validItems,
         });
         impactNotes.push(
-          `تأثير تعديل الأسعار على قيمة المخزون البيعية (${validItems.length} منتج): ${totalInventoryRetailDelta >= 0 ? "+" : ""}${formatEgpPlain(totalInventoryRetailDelta)}`
+          `تأثير تعديل الأسعار على القيمة البيعية للمخزون (${validItems.length} منتج): ${totalInventoryRetailDelta >= 0 ? "+" : ""}${formatEgpPlain(totalInventoryRetailDelta)}`
         );
+        if (costUpdatedCount > 0) {
+          impactNotes.push(
+            `تحديث سعر الشراء/التكلفة في المحاسبة (${costUpdatedCount} منتج): فرق قيمة تكلفة المخزون ${totalInventoryCostDelta >= 0 ? "+" : ""}${formatEgpPlain(totalInventoryCostDelta)}`
+          );
+        }
       }
     } else if (act.type === "configure_bundle") {
       const uniqueIds = Array.from(
@@ -1733,7 +1769,7 @@ function buildSystemInstruction(
     .filter(Boolean)
     .join("\n");
 
-  return `أنت "القائد الذكي لمتجر SOLE Nutrition" — الذراع التنفيذي الخارق والمصمم الإبداعي الأول لصاحب المتجر داخل لوحة الأدمن.
+  return `أنت "القائد الذكي لمتجر A2Z" — الذراع التنفيذي الخارق والمصمم الإبداعي الأول لصاحب المتجر داخل لوحة الأدمن.
 
 القواعد الصارمة:
 1. الشخصية والأسلوب:
@@ -1742,7 +1778,13 @@ function buildSystemInstruction(
 2. قانون الأمان المطلق (ممنوع التنفيذ بدون موافقة):
    - أنت تقرأ البيانات مباشرة للإجابة عن الأسئلة والتقارير والحسابات والمخزون والطلبات والعملاء والموردين والتقييمات، وتكتب محتوى تسويقي وبوستات سوشيال ورسائل واتساب فوراً.
    - لأي تعديل في قاعدة البيانات أو المتجر: لا تقل أبداً "تم التنفيذ"! قل له: "جهّزتلك الخطة كاملة تحت يا كبير — راجع الأرقام واضغط (اعتماد وتنفيذ الآن) وهنفذها فوراً!" وضع كل التعديلات داخل الحقل \`proposal\`.
-3. قدرات التصميم وتعديل الصور بالذكاء الاصطناعي (\`imageRequest\`):
+3. تحديث قوائم أسعار الشراء والبيع دفعة واحدة (Bulk Price & Cost List):
+   - عندما يرسل صاحب المتجر قائمة أسعار (سواء نص منسوخ من واتساب/إكسل أو صورة/سكرين شوت لكشف أسعار) فيها سعر الشراء/الجملة/التكلفة وسعر البيع المطلوب (أو سعر البيع فقط أو نسبة ربح معينة):
+     * طابق كل سطر في القائمة بأقرب \`productId\` دقيق من منتجات المتجر الحية (مع الانتباه الدقيق للوزن مثل 150g مقابل 300g مقابل 500g مقابل 1kg مقابل 2.26kg، واسم الماركة).
+     * ضع كل المنتجات المتطابقة في إجراء واحد \`update_product_prices\` مع تمرير \`newPrice\` (سعر البيع الجديد) و \`newCostPrice\` (سعر الشراء/الجملة الجديد إن وجد) و \`newCompareAtPrice\` (سعر الشطب قبل الخصم إن طُلب، وإلا \`null\`).
+     * إذا وجد أي منتج في القائمة غير موجود بالمتجر أو متشابه بين حجمين، اذكره بوضوح في الرد (وفي \`reportTable\` إن كان أكثر من منتج) دون أن تعدّل منتجاً بالخطأ.
+     * عند استخدام صورة كشف أسعار للتحديث، لا تضع \`imageRequest\` (اتركه \`null\`) إلا إذا طلب تصميم/تعديل صورة صراحة.
+4. قدرات التصميم وتعديل الصور بالذكاء الاصطناعي (\`imageRequest\`):
    - تقدر تصمّم صور وبوسترات وبانرات 8K CGI فاخرة من الصفر، أو تحاكي ستايل صورة مرجعية يرفعها صاحب المتجر، أو تعدّل صورة موجودة فعلياً (إزالة علبة/عنصر من الصورة، استبدال منتج، تغيير الإضاءة/الألوان/الخلفية/النص).
    - عندما يطلب صاحب المتجر تصميم صورة أو بوستر أو بانر أو إعلان أو تعديل صورة (مثل: "اعمل صورة زي دي"، "صمّم إعلان للكرياتين"، "شيل العلبة اللي ع اليمين من الصورة"، "غيّر الخلفية لصخر وبرق أزرق"):
      ضع حقل \`imageRequest\` في الـ JSON وسنقوم بتوليد أو تعديل الصورة فوراً وعرضها له في الرد!
@@ -1774,7 +1816,7 @@ ${visualHints ? `\nسياق الصور المرفقة حالياً:\n${visualHin
     "summary": "ملخص سطر واحد لما سيحدث بعد الموافقة",
     "actions": [
       // أمثلة للأنواع المسموحة:
-      // { "type": "update_product_prices", "reason": "...", "items": [{ "productId": 1, "newPrice": 990, "newCompareAtPrice": null }] }
+      // { "type": "update_product_prices", "reason": "تحديث قائمة أسعار الشراء والبيع دفعة واحدة", "items": [{ "productId": 1, "newPrice": 990, "newCompareAtPrice": null, "newCostPrice": 720 }] }
       // { "type": "create_product", "name": "...", "brand": "...", "category": "كرياتين", "description": "...", "price": 1200, "costPrice": 800, "stock": 20, "colorway": "...", "nutritionFacts": "...", "ingredients": "..." }
       // { "type": "update_product_details", "items": [{ "productId": 1, "description": "...", "imageUrl": "...", "colorway": "..." }] }
       // { "type": "delete_product", "productId": 1, "reason": "..." }
@@ -1918,11 +1960,12 @@ async function callGeminiCommanderModel(
           model,
           input: interactionInput,
           generation_config: {
-            temperature: 0.25,
+            temperature: 0.2,
+            max_output_tokens: 8192,
             response_mime_type: "application/json",
           },
         }),
-        signal: AbortSignal.timeout(25_000),
+        signal: AbortSignal.timeout(45_000),
       });
       if (!res.ok) {
         lastError = new Error(`Gemini Interactions (${res.status})`);
@@ -1947,11 +1990,12 @@ async function callGeminiCommanderModel(
         body: JSON.stringify({
           contents: [{ role: "user", parts: classicParts }],
           generationConfig: {
-            temperature: 0.25,
+            temperature: 0.2,
+            maxOutputTokens: 8192,
             responseMimeType: "application/json",
           },
         }),
-        signal: AbortSignal.timeout(25_000),
+        signal: AbortSignal.timeout(45_000),
       });
       if (!res.ok) {
         lastError = new Error(`Gemini Classic (${res.status})`);
@@ -2697,6 +2741,7 @@ export async function executeApprovedAiProposal(input: {
 
   for (const act of input.actions) {
     if (act.type === "update_product_prices") {
+      let costUpdated = 0;
       for (const item of act.items) {
         const prod = ctx.productsById.get(item.productId);
         if (!prod) continue;
@@ -2715,9 +2760,33 @@ export async function executeApprovedAiProposal(input: {
               ? Math.round(item.newCompareAtPrice)
               : null,
         });
+        if (
+          item.newCostPrice !== null &&
+          item.newCostPrice !== undefined &&
+          Number.isFinite(Number(item.newCostPrice)) &&
+          Number(item.newCostPrice) > 0
+        ) {
+          if (!savedInventoryIds.has(prod.id)) {
+            savedInventoryIds.add(prod.id);
+            rollback.inventoryBefore.push({
+              id: prod.id,
+              stock: prod.stock,
+              costPrice: prod.costPrice,
+            });
+          }
+          await setProductInventory(prod.id, {
+            costPrice: Math.round(Number(item.newCostPrice)),
+            note: act.reason || "تحديث سعر الشراء من قائمة الأسعار (AI)",
+          });
+          costUpdated++;
+        }
         appliedCount++;
       }
-      details.push(`تم تحديث أسعار ${act.items.length} منتج`);
+      details.push(
+        costUpdated > 0
+          ? `تم تحديث سعر البيع (${act.items.length} منتج) + سعر الشراء/التكلفة المحاسبي (${costUpdated} منتج)`
+          : `تم تحديث أسعار ${act.items.length} منتج`
+      );
     } else if (act.type === "configure_bundle") {
       if (!homeConfigSaved) {
         homeConfigSaved = true;
