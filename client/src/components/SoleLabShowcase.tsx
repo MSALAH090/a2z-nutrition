@@ -37,7 +37,7 @@ const LAB_BANNERS: LabCategoryBanner[] = [
     subtitleAr: "أقوى تركيبات زيادة الوزن والسعرات والضخامة العضلية السريعة",
     telemetryTag: "HIGH CALORIE • EXTREME MASS",
     categories: ["ماس جينر"],
-    imageUrl: "/banners/banner-massgainer.jpg?v=1",
+    imageUrl: "/banners/banner-massgainer.jpg?v=2",
     accentColor: "#f97316",
     accentGlow: "rgba(249, 115, 22, 0.55)",
   },

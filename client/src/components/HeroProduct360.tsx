@@ -2279,10 +2279,10 @@ export function HeroProduct360(props: HeroProduct360Props) {
           }}
         />
 
-        {/* 3. Concentric Holographic Golden Levitation Ring Hovering Between Lower Fingertips (y = 86.5%) */}
+        {/* 3. Concentric Holographic Golden Levitation Ring Aligned to Cyber-Anubis Pedestal (y = 81.5%) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-[86.5%] z-[5] h-[44%] aspect-square -translate-x-1/2 -translate-y-1/2"
+          className="pointer-events-none absolute left-1/2 top-[81.5%] z-[5] h-[38%] aspect-square -translate-x-1/2 -translate-y-1/2"
           style={{
             transform: "perspective(850px) rotateX(78deg)",
           }}
@@ -2312,18 +2312,18 @@ export function HeroProduct360(props: HeroProduct360Props) {
           />
         </div>
 
-        {/* 4. Grounding Levitation Shadow Beneath the Spinning Tub Base */}
+        {/* 4. Grounding Contact Shadow Resting on the Glowing Pedestal */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-[87%] z-[6] h-[4.5%] w-[28%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          className="pointer-events-none absolute left-1/2 top-[82%] z-[6] h-[4%] w-[24%] -translate-x-1/2 -translate-y-1/2 rounded-full"
           style={{
             background:
               "radial-gradient(ellipse at center, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.36) 54%, transparent 80%)",
           }}
         />
 
-        {/* 5. Real-Time 120fps 4K Transparent WebGL 360° Tub — Locked Directly Between Both Armored Gauntlets */}
-        <div className="hero-tub-levitate pointer-events-none absolute left-1/2 top-[22%] z-10 flex h-[80%] aspect-square -translate-x-1/2 items-center justify-center">
+        {/* 5. Real-Time 120fps 4K Transparent WebGL 360° Tub — Sized & Seated on the Golden Pedestal */}
+        <div className="hero-tub-levitate pointer-events-none absolute left-1/2 top-[27%] z-10 flex h-[64%] aspect-square -translate-x-1/2 items-center justify-center">
           {!fallbackMode && (
             <canvas
               ref={canvasRef}
@@ -2350,7 +2350,7 @@ export function HeroProduct360(props: HeroProduct360Props) {
                 crossOrigin="anonymous"
                 fetchPriority="high"
                 decoding="async"
-                className="h-[76%] w-[76%] object-contain"
+                className="h-[74%] w-[74%] object-contain"
               />
             </div>
           )}
@@ -2359,7 +2359,7 @@ export function HeroProduct360(props: HeroProduct360Props) {
         {/* 6. Foreground Optical Golden Repulsor Glow Wrapping Gently Over the Lower Rim of the Tub */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-[85%] z-20 h-[16%] w-[46%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          className="pointer-events-none absolute left-1/2 top-[80%] z-20 h-[14%] w-[40%] -translate-x-1/2 -translate-y-1/2 rounded-full"
           style={{
             background:
               "radial-gradient(ellipse 68% 50% at 50% 50%, rgba(255,232,148,0.28) 0%, rgba(245,200,76,0.08) 54%, transparent 82%)",
