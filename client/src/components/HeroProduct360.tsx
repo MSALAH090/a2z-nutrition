@@ -2238,7 +2238,7 @@ export function HeroProduct360(props: HeroProduct360Props) {
             interaction.current.angleY += 0.45;
           }
         }}
-        className="relative flex w-full max-w-[395px] sm:max-w-[445px] md:max-w-[480px] lg:max-w-[535px] aspect-[1280/986] cursor-grab items-center justify-center active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-3xl"
+        className="relative flex w-full max-w-[395px] sm:max-w-[445px] md:max-w-[480px] lg:max-w-[535px] aspect-[991/1024] cursor-grab items-center justify-center active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-3xl"
         style={{ touchAction: "pan-y" }}
       >
         {/* 1. 2K IMAX Matte-Black & 24K Gold Armored Guardian Extending Both Repulsor Gauntlets */}
@@ -2253,14 +2253,14 @@ export function HeroProduct360(props: HeroProduct360Props) {
           }}
         >
           <img
-            src="/textures/hero-levitation-guardian.jpg?v=2"
+            src="/textures/hero-levitation-guardian.jpg?v=3"
             alt=""
-            width={1280}
-            height={986}
+            width={991}
+            height={1024}
             fetchPriority="high"
             decoding="sync"
             draggable={false}
-            className="h-full w-full object-fill opacity-[0.98]"
+            className="h-full w-full object-cover object-center opacity-[0.98]"
           />
         </div>
 

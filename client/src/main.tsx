@@ -286,7 +286,7 @@ function InstantStorefrontWarmup({ children }: { children: ReactNode }) {
 
     // Priority order: AI hero guardian + stage backdrop + active campaign poster + matching basalt wall + first category banners + ALL cutouts + product cards
     const urls = [
-      "/textures/hero-levitation-guardian.jpg?v=2",
+      "/textures/hero-levitation-guardian.jpg?v=3",
       primaryHeroStage,
       ...(activeCampaignImg ? [activeCampaignImg] : []),
       primaryWall,
