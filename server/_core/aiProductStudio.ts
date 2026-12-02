@@ -1,6 +1,7 @@
 import { getSetting } from "../db";
 import { ENV } from "./env";
 import { decryptSecret } from "./security";
+import { extractServingsCount } from "@shared/servingVariants";
 
 const GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const GEMINI_API_REVISION = "2026-05-20";
@@ -39,6 +40,7 @@ export interface AiExtractedProduct {
   nutritionFacts: string;
   ingredients: string;
   suggestedPriceEgp: number;
+  servingsCount?: number | null;
   /** Tight 2D bounding box [ymin, xmin, ymax, xmax] normalized 0..1000 around ONLY the product */
   box2d?: [number, number, number, number];
 }
@@ -428,7 +430,8 @@ export async function analyzeProductPhoto(params: {
     "- slug: رابط إنجليزي نظيف بأحرف صغيرة وشرطات فقط.",
     "- description: وصف عربي فاخر ومقنع من جملتين فقط بصياغة احترافية خالية من أي خطأ إملائي (مثال: 'واي بروتين عالي النقاء سريع الامتصاص لدعم البناء العضلي الصافي وتسريع الاستشفاء بعد التمرين. تركيبة متوازنة بطعم غني وسهلة الذوبان تمنحك أعلى أداء يومي.').",
     "- colorway: ملخص قصير ومنسق للنكهة والوزن وأهم ميزة (مثال: '24 جم بروتين • 2.27 كجم • شوكولاتة غنية').",
-    "- nutritionFacts: القيم الغذائية أو مواصفات المعدات بوضوح مفصولة بـ • (مثال: 'البروتين: 24 جم • السعرات: 120 سعرة • BCAA: 5.5 جم • السكر: 1 جم • عدد الحصص: 73 حصة').",
+    "- servingsCount: عدد السيرفات/الحصص الدقيق كرقم صحيح مقروء من العبوة (مثل 30 SERVINGS -> 30، 60 SERVINGS -> 60، 73 SERVINGS -> 73، 90 TABLETS -> 90). إذا كان مطبوعاً الوزن الصافي وحجم الحصة فقط (مثلاً 300g والحصة 5g) احسبه بدقة (300 ÷ 5 = 60). اكتب 0 فقط إذا كان المنتج من إكسسوارات الجيم (شيكر/حزام/أربطة).",
+    "- nutritionFacts: القيم الغذائية أو مواصفات المعدات بوضوح مفصولة بـ • مع إلزامية ذكر عدد الحصص للمكملات الغذائية بصيغة 'عدد الحصص: <الرقم> حصة' (مثال: 'البروتين: 24 جم • السعرات: 120 سعرة • BCAA: 5.5 جم • السكر: 1 جم • عدد الحصص: 73 حصة').",
     "- ingredients: ملخص عربي واضح وصحيح لغوياً لأهم المكونات وطريقة الاستخدام الموصى بها (مثال: 'بروتين مصل اللبن المعزول والمركز. يُخلط سكوب واحد مع 250 مل ماء بارد بعد التمرين مباشرة.').",
     "- suggestedPriceEgp: سعر بيع واقعي بالجنيه المصري (رقم صحيح موجب، مثال: 3200 للواي 2 كجم، 950 للكرياتين 300 جم، 1500 للبري وورك أوت، 450 للإكسسوارات).",
     needsBox
@@ -445,6 +448,7 @@ export async function analyzeProductPhoto(params: {
     slug: { type: "string" },
     description: { type: "string" },
     colorway: { type: "string" },
+    servingsCount: { type: "integer" },
     nutritionFacts: { type: "string" },
     ingredients: { type: "string" },
     suggestedPriceEgp: { type: "integer" },
@@ -457,6 +461,7 @@ export async function analyzeProductPhoto(params: {
     "slug",
     "description",
     "colorway",
+    "servingsCount",
     "nutritionFacts",
     "ingredients",
     "suggestedPriceEgp",
@@ -558,6 +563,27 @@ export async function analyzeProductPhoto(params: {
       ? Math.round(parsed.suggestedPriceEgp)
       : 1200;
 
+  const colorway = cleanArabicText(parsed.colorway);
+  let nutritionFacts = cleanArabicText(parsed.nutritionFacts);
+  const rawServings =
+    typeof parsed.servingsCount === "number" &&
+    Number.isFinite(parsed.servingsCount) &&
+    parsed.servingsCount > 0 &&
+    parsed.servingsCount <= 1000
+      ? Math.round(parsed.servingsCount)
+      : null;
+
+  const isGear = category === "إكسسوارات الجيم";
+  const detectedServings = isGear
+    ? null
+    : rawServings ?? extractServingsCount({ category, nutritionFacts, colorway, name });
+
+  if (!isGear && detectedServings && !/(?:عدد\s*الحصص|الحصص\s*:|\d+\s*(?:حصة|سيرف))/i.test(nutritionFacts)) {
+    nutritionFacts = nutritionFacts
+      ? `${nutritionFacts} • عدد الحصص: ${detectedServings} حصة`
+      : `عدد الحصص: ${detectedServings} حصة`;
+  }
+
   return {
     name,
     brand,
@@ -567,10 +593,11 @@ export async function analyzeProductPhoto(params: {
       parsed.description,
       `${name} من ${brand} بتركيبة احترافية عالية النقاء لدعم أدائك الرياضي والاستشفاء العضلي.`
     ),
-    colorway: cleanArabicText(parsed.colorway),
-    nutritionFacts: cleanArabicText(parsed.nutritionFacts),
+    colorway,
+    nutritionFacts,
     ingredients: cleanArabicText(parsed.ingredients),
     suggestedPriceEgp,
+    servingsCount: detectedServings,
     box2d: needsBox ? sanitizeBox2d(parsed.box_2d) : undefined,
   };
 }

@@ -33,6 +33,10 @@ import {
   getFlavorStock,
   pickFirstInStockFlavor,
 } from "@shared/packPricing";
+import {
+  extractServingsLabel,
+  findServingVariants,
+} from "@shared/servingVariants";
 
 export type BasaltWallProduct = ProductCardItem & {
   description: string;
@@ -1914,24 +1918,84 @@ export function CategoryBasaltWall({
                     {focusedProduct.description}
                   </p>
 
-                  {/* Price & Meta Row */}
-                  <div className="flex flex-wrap items-baseline gap-2.5 pt-0.5">
-                    <span className="tabular-price font-sans text-[1.3rem] sm:text-[1.5rem] font-semibold tracking-tight text-white">
-                      {formatEgp(focusedProduct.price)}
-                    </span>
-                    {focusedProduct.compareAtPrice &&
-                      focusedProduct.compareAtPrice > focusedProduct.price && (
-                        <span className="tabular-price text-xs text-[#8b877f] line-through">
-                          {formatEgp(focusedProduct.compareAtPrice)}
-                        </span>
-                      )}
-                    <span className="text-[10px] font-medium tracking-[0.18em] text-[#a99e90] uppercase">
-                      •{" "}
-                      {focusedProduct.colorway
-                        ? `${focusedProduct.category} · ${focusedProduct.colorway}`
-                        : focusedProduct.category}
-                    </span>
-                  </div>
+                  {/* Price & Meta Row + Servings Count / Variants */}
+                  {(() => {
+                    const catalogPool = (utils.products.all.getData() as BasaltWallProduct[] | undefined) ?? products;
+                    const focusedServings = extractServingsLabel(focusedProduct);
+                    const focusedVariants = findServingVariants(focusedProduct, catalogPool);
+                    return (
+                      <>
+                        <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+                          <span className="tabular-price font-sans text-[1.3rem] sm:text-[1.5rem] font-semibold tracking-tight text-white">
+                            {formatEgp(focusedProduct.price)}
+                          </span>
+                          {focusedProduct.compareAtPrice &&
+                            focusedProduct.compareAtPrice > focusedProduct.price && (
+                              <span className="tabular-price text-xs text-[#8b877f] line-through">
+                                {formatEgp(focusedProduct.compareAtPrice)}
+                              </span>
+                            )}
+                          {focusedServings && focusedVariants.length <= 1 && (
+                            <span
+                              dir="rtl"
+                              className="inline-flex items-center rounded-full border border-[#f2ca50]/45 bg-[#f2ca50]/15 px-2.5 py-0.5 text-[11px] font-extrabold text-[#f5d471] tabular-price"
+                            >
+                              {focusedServings}
+                            </span>
+                          )}
+                          <span className="text-[10px] font-medium tracking-[0.18em] text-[#a99e90] uppercase">
+                            •{" "}
+                            {focusedProduct.colorway
+                              ? `${focusedProduct.category} · ${focusedProduct.colorway}`
+                              : focusedProduct.category}
+                          </span>
+                        </div>
+
+                        {focusedVariants.length > 1 && (
+                          <div dir="rtl" className="flex flex-wrap items-center gap-1.5 pt-1">
+                            <span className="text-[11px] font-semibold text-[#b9b0a1] ml-1">
+                              السيرفات المتاحة:
+                            </span>
+                            {focusedVariants.map((variant) => {
+                              const isCurrent = variant.product.id === focusedProduct.id;
+                              return (
+                                <button
+                                  key={variant.product.id}
+                                  type="button"
+                                  aria-pressed={isCurrent}
+                                  onClick={() => {
+                                    if (isCurrent) return;
+                                    const targetIdx = products.findIndex((p) => p.id === variant.product.id);
+                                    if (targetIdx >= 0) {
+                                      const { src } = resolveWallProductSource(products[targetIdx]);
+                                      if (src) decodeImageImmediately(src);
+                                      setSlideDir(focusedIndex !== null && targetIdx < focusedIndex ? -1 : 1);
+                                      setFocusedIndex(targetIdx);
+                                    } else {
+                                      setLocation(`/products/${variant.product.slug}`);
+                                    }
+                                  }}
+                                  className={cn(
+                                    "inline-flex min-h-[30px] items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] font-extrabold tabular-price transition-all active:scale-95",
+                                    isCurrent
+                                      ? "border-[#f2ca50] bg-[#f2ca50] text-[#110d02] shadow-[0_0_14px_rgba(242,202,80,0.4)]"
+                                      : "border-[#f2ca50]/35 bg-[#f2ca50]/10 text-[#f5d471] hover:border-[#f2ca50]/75 hover:bg-[#f2ca50]/20"
+                                  )}
+                                >
+                                  <span>{variant.servingsLabel}</span>
+                                  {!isCurrent && (
+                                    <span className="text-[10px] font-semibold opacity-80">
+                                      • {formatEgp(variant.product.price)}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
 
                   {/* Flavor Selector Pills (when product has flavors) */}
                   {Array.isArray(focusedProduct.flavors) &&

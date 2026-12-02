@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Star, Heart, Plus, Check } from "lucide-react";
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
@@ -7,8 +7,15 @@ import { useCart } from "@/contexts/CartContext";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { decodeImageImmediately } from "@/lib/instantNavigation";
 import { formatPackWithFlavor, pickFirstInStockFlavor } from "@shared/packPricing";
+import {
+  extractServingsCount,
+  extractServingsLabel,
+  findServingVariants,
+} from "@shared/servingVariants";
 import { LuxuryStudioImage } from "@/components/LuxuryStudioImage";
 import { resolveStorefrontTransparentCutoutUrl } from "@/lib/studioCutoutEngine";
+
+export { extractServingsCount, extractServingsLabel, findServingVariants };
 
 export type ProductCardItem = {
   id: number;
@@ -40,49 +47,6 @@ export function formatEgp(value: number) {
   return `${egpFormatter.format(value)} ج.م`;
 }
 
-export function extractServingsLabel(product: {
-  category?: string | null;
-  nutritionFacts?: string | null;
-  colorway?: string | null;
-  name?: string | null;
-}): string | null {
-  const cat = (product.category || "").trim();
-  if (/إكسسوارات|gear|accessories/i.test(cat)) return null;
-
-  const sources = [product.nutritionFacts, product.colorway, product.name].filter(
-    (s): s is string => typeof s === "string" && s.trim().length > 0
-  );
-
-  for (const raw of sources) {
-    const text = raw.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
-    const labeled = text.match(/(?:عدد\s*الحصص|الحصص|السيرفات|السرفات)\s*[:：\-]?\s*(\d{1,4})/i);
-    if (labeled?.[1]) {
-      const n = Number(labeled[1]);
-      if (n > 0 && n <= 1000) return `${n} سيرف`;
-    }
-    const unitMatch = text.match(
-      /(\d{1,4})\s*(?:حصة|حصص|سيرف(?:ينج|نج)?|سرف(?:ات)?|سكوب|servings?|srv\b|scoops?)/i
-    );
-    if (unitMatch?.[1]) {
-      const n = Number(unitMatch[1]);
-      if (n > 0 && n <= 1000) return `${n} سيرف`;
-    }
-  }
-
-  for (const raw of sources) {
-    const text = raw.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
-    const pillMatch = text.match(
-      /(\d{1,4})\s*(?:قرصاً?|أقراص|كبسولة|كبسولات|tablets?|veg\s*capsules?|capsules?|softgels?|caps\b|tabs\b)/i
-    );
-    if (pillMatch?.[1]) {
-      const n = Number(pillMatch[1]);
-      if (n > 0 && n <= 1000) return `${n} سيرف`;
-    }
-  }
-
-  return null;
-}
-
 function getSpecPills(product: ProductCardItem, hasServings: boolean): string[] {
   const pills: string[] = [];
   if (product.colorway) {
@@ -112,19 +76,39 @@ export const ProductCard = memo(function ProductCard({
   eager?: boolean;
 }) {
   const utils = trpc.useUtils();
+  const { data: allCatalogProducts } = trpc.products.all.useQuery(undefined, {
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+
+  const [selectedVariantId, setSelectedVariantId] = useState<number>(product.id);
+  useEffect(() => {
+    setSelectedVariantId(product.id);
+  }, [product.id]);
+
+  const servingVariants = useMemo(
+    () => findServingVariants<ProductCardItem>(product, allCatalogProducts as ProductCardItem[] | undefined),
+    [product, allCatalogProducts]
+  );
+
+  const activeProduct = useMemo(() => {
+    if (selectedVariantId === product.id || servingVariants.length === 0) return product;
+    return servingVariants.find((v) => v.product.id === selectedVariantId)?.product ?? product;
+  }, [product, selectedVariantId, servingVariants]);
+
   const discount =
-    product.compareAtPrice && product.compareAtPrice > product.price
-      ? Math.round((1 - product.price / product.compareAtPrice) * 100)
+    activeProduct.compareAtPrice && activeProduct.compareAtPrice > activeProduct.price
+      ? Math.round((1 - activeProduct.price / activeProduct.compareAtPrice) * 100)
       : null;
 
   const { addItem, isAdding } = useCart();
   const { isFavorite, toggleFavorite } = useFavorites();
   const [justAdded, setJustAdded] = useState(false);
 
-  const favorited = isFavorite(product.id);
-  const servingsLabel = extractServingsLabel(product);
-  const specPills = getSpecPills(product, Boolean(servingsLabel));
-  const stock = typeof product.stock === "number" ? product.stock : 10;
+  const favorited = isFavorite(activeProduct.id);
+  const servingsLabel = extractServingsLabel(activeProduct);
+  const specPills = getSpecPills(activeProduct, Boolean(servingsLabel));
+  const stock = typeof activeProduct.stock === "number" ? activeProduct.stock : 10;
   const isOutOfStock = stock <= 0;
   const isLowStock = stock > 0 && stock <= 3;
 
@@ -132,9 +116,9 @@ export const ProductCard = memo(function ProductCard({
     ? "نفذت الكمية"
     : discount && discount >= 5
     ? `خصم ${discount}%`
-    : product.isBestSeller === 1
+    : activeProduct.isBestSeller === 1
     ? "الأكثر مبيعاً"
-    : product.isNew === 1
+    : activeProduct.isNew === 1
     ? "جديد"
     : "حصري";
 
@@ -142,8 +126,8 @@ export const ProductCard = memo(function ProductCard({
     e.preventDefault();
     e.stopPropagation();
     if (isOutOfStock) return;
-    const defaultFlavor = pickFirstInStockFlavor(product.flavors, product.flavorStocks);
-    addItem(product.id, formatPackWithFlavor("عبوة واحدة", defaultFlavor));
+    const defaultFlavor = pickFirstInStockFlavor(activeProduct.flavors, activeProduct.flavorStocks);
+    addItem(activeProduct.id, formatPackWithFlavor("عبوة واحدة", defaultFlavor));
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 1200);
   };
@@ -151,21 +135,21 @@ export const ProductCard = memo(function ProductCard({
   const handleFavorite = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    toggleFavorite(product.id, product.name);
+    toggleFavorite(activeProduct.id, activeProduct.name);
   };
 
   const handleWarmProduct = () => {
-    const cutout = resolveStorefrontTransparentCutoutUrl(product.imageUrl, product.nicheImageUrl);
-    decodeImageImmediately(cutout || product.imageUrl);
-    const full = utils.products.all.getData()?.find((p) => p.id === product.id);
-    if (full && !utils.products.bySlug.getData({ slug: product.slug })) {
-      utils.products.bySlug.setData({ slug: product.slug }, full);
+    const cutout = resolveStorefrontTransparentCutoutUrl(activeProduct.imageUrl, activeProduct.nicheImageUrl);
+    decodeImageImmediately(cutout || activeProduct.imageUrl);
+    const full = utils.products.all.getData()?.find((p) => p.id === activeProduct.id);
+    if (full && !utils.products.bySlug.getData({ slug: activeProduct.slug })) {
+      utils.products.bySlug.setData({ slug: activeProduct.slug }, full);
     }
   };
 
   return (
     <Link
-      href={`/products/${product.slug}`}
+      href={`/products/${activeProduct.slug}`}
       onPointerEnter={handleWarmProduct}
       onTouchStart={handleWarmProduct}
       className={cn(!eager && "cv-auto", "block h-full")}
@@ -194,7 +178,7 @@ export const ProductCard = memo(function ProductCard({
 
           <button
             type="button"
-            aria-label={favorited ? `إزالة ${product.name} من المفضلة` : `أضف ${product.name} للمفضلة`}
+            aria-label={favorited ? `إزالة ${activeProduct.name} من المفضلة` : `أضف ${activeProduct.name} للمفضلة`}
             aria-pressed={favorited}
             onClick={handleFavorite}
             className={cn(
@@ -211,9 +195,9 @@ export const ProductCard = memo(function ProductCard({
         {/* Product Image 2K Luxury Obsidian Studio Stage */}
         <div className="relative mb-3 aspect-square w-full overflow-hidden rounded-xl border border-primary/20 bg-[#050609] shadow-[inset_0_1px_0_rgba(255,244,214,0.08)]">
           <LuxuryStudioImage
-            imageUrl={product.imageUrl}
-            nicheImageUrl={product.nicheImageUrl}
-            alt={product.name}
+            imageUrl={activeProduct.imageUrl}
+            nicheImageUrl={activeProduct.nicheImageUrl}
+            alt={activeProduct.name}
             eager={eager}
             isOutOfStock={isOutOfStock}
             variant="card"
@@ -236,28 +220,52 @@ export const ProductCard = memo(function ProductCard({
         <div className="mb-1 flex items-center justify-between gap-1">
           <span className="flex items-center gap-1 text-[11px] sm:text-xs">
             <Star className="size-3.5 fill-primary text-primary shrink-0" />
-            <span className="font-bold text-foreground tabular-price">{(product.rating / 10).toFixed(1)}</span>
-            {product.reviewCount > 0 && (
-              <span className="text-muted-foreground text-[10px]">({product.reviewCount})</span>
+            <span className="font-bold text-foreground tabular-price">{(activeProduct.rating / 10).toFixed(1)}</span>
+            {activeProduct.reviewCount > 0 && (
+              <span className="text-muted-foreground text-[10px]">({activeProduct.reviewCount})</span>
             )}
           </span>
           <span className="truncate text-[10px] font-semibold uppercase tracking-wider text-primary/85">
-            {product.brand}
+            {activeProduct.brand}
           </span>
         </div>
 
         {/* Product Title */}
         <h3 className="font-serif text-sm sm:text-[15px] font-bold leading-snug text-foreground line-clamp-2">
-          {product.name}
+          {activeProduct.name}
         </h3>
 
-        {/* Spec Pills + Servings Count */}
+        {/* Spec Pills + Interactive Servings Selector */}
         <div className="mt-2 mb-3 flex flex-wrap items-center gap-1">
-          {servingsLabel && (
+          {servingVariants.length > 1 ? (
+            servingVariants.map((variant) => {
+              const isSelected = variant.product.id === activeProduct.id;
+              return (
+                <button
+                  key={variant.product.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setSelectedVariantId(variant.product.id);
+                  }}
+                  className={cn(
+                    "inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-extrabold tabular-price transition-all active:scale-95",
+                    isSelected
+                      ? "border-primary bg-primary text-primary-foreground shadow-[0_0_10px_rgba(242,202,80,0.35)]"
+                      : "border-primary/35 bg-primary/10 text-primary hover:bg-primary/25"
+                  )}
+                >
+                  {variant.servingsLabel}
+                </button>
+              );
+            })
+          ) : servingsLabel ? (
             <span className="inline-flex items-center rounded-md border border-primary/40 bg-primary/15 px-2 py-0.5 text-[10px] font-extrabold text-primary tabular-price">
               {servingsLabel}
             </span>
-          )}
+          ) : null}
           {specPills.map((pill) => (
             <span
               key={pill}
@@ -271,20 +279,20 @@ export const ProductCard = memo(function ProductCard({
         {/* Price + Gold CTA Pill */}
         <div className="mt-auto flex items-end justify-between gap-1.5 border-t border-primary/10 pt-2.5">
           <div className="flex flex-col min-w-0">
-            {product.compareAtPrice && product.compareAtPrice > product.price && (
+            {activeProduct.compareAtPrice && activeProduct.compareAtPrice > activeProduct.price && (
               <span className="tabular-price text-[10px] sm:text-[11px] text-muted-foreground line-through leading-tight">
-                {formatEgp(product.compareAtPrice)}
+                {formatEgp(activeProduct.compareAtPrice)}
               </span>
             )}
             <span className="tabular-price text-sm sm:text-base font-extrabold text-primary truncate">
-              {formatEgp(product.price)}
+              {formatEgp(activeProduct.price)}
             </span>
           </div>
 
           <button
             type="button"
             disabled={isAdding || isOutOfStock}
-            aria-label={isOutOfStock ? `${product.name} نفذت الكمية` : `أضف ${product.name} إلى السلة`}
+            aria-label={isOutOfStock ? `${activeProduct.name} نفذت الكمية` : `أضف ${activeProduct.name} إلى السلة`}
             onClick={handleQuickAdd}
             className={cn(
               "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold disabled:cursor-not-allowed",

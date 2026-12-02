@@ -15,7 +15,12 @@ import { Link, useParams } from "wouter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { CartSheet } from "@/components/CartSheet";
-import { ProductCard, formatEgp, extractServingsLabel } from "@/components/ProductCard";
+import {
+  ProductCard,
+  formatEgp,
+  extractServingsLabel,
+  findServingVariants,
+} from "@/components/ProductCard";
 import { LuxuryStudioImage } from "@/components/LuxuryStudioImage";
 import { ProductReviewsSection } from "@/components/ProductReviewsSection";
 import { Button } from "@/components/ui/button";
@@ -331,11 +336,34 @@ export default function ProductDetail() {
                 <span className="rounded-full border border-border bg-card px-3 py-0.5 text-xs font-medium text-muted-foreground">
                   {product.category}
                 </span>
-                {extractServingsLabel(product) && (
-                  <span className="rounded-full border border-primary/40 bg-primary/15 px-3 py-0.5 text-xs font-extrabold text-primary tabular-price">
-                    {extractServingsLabel(product)}
-                  </span>
-                )}
+                {(() => {
+                  const servingVariants = findServingVariants(product, allProducts);
+                  if (servingVariants.length > 1) {
+                    return servingVariants.map((variant) => {
+                      const active = variant.product.id === product.id;
+                      return (
+                        <Link
+                          key={variant.product.id}
+                          href={`/products/${variant.product.slug}`}
+                          className={cn(
+                            "rounded-full border px-3 py-0.5 text-xs font-extrabold tabular-price transition-all",
+                            active
+                              ? "border-primary bg-primary text-primary-foreground shadow-[0_0_12px_rgba(242,202,80,0.35)]"
+                              : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/25"
+                          )}
+                        >
+                          {variant.servingsLabel}
+                        </Link>
+                      );
+                    });
+                  }
+                  const label = extractServingsLabel(product);
+                  return label ? (
+                    <span className="rounded-full border border-primary/40 bg-primary/15 px-3 py-0.5 text-xs font-extrabold text-primary tabular-price">
+                      {label}
+                    </span>
+                  ) : null;
+                })()}
               </div>
 
               <h1 className="mt-3 font-serif text-2xl sm:text-3xl md:text-4xl font-extrabold leading-tight">
@@ -372,6 +400,41 @@ export default function ProductDetail() {
                   النكهة / العبوة: <span className="font-semibold text-foreground">{product.colorway}</span>
                 </p>
               )}
+
+              {/* Serving Size / Count Switcher (when multiple serving counts exist for this product) */}
+              {(() => {
+                const servingVariants = findServingVariants(product, allProducts);
+                if (servingVariants.length <= 1) return null;
+                return (
+                  <div className="mt-4 rounded-2xl border border-primary/20 bg-card/70 p-3.5">
+                    <p className="mb-2.5 text-xs font-bold text-primary">
+                      اختر عدد السيرفات المتاح لهذا المنتج:
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {servingVariants.map((variant) => {
+                        const active = variant.product.id === product.id;
+                        return (
+                          <Link
+                            key={variant.product.id}
+                            href={`/products/${variant.product.slug}`}
+                            className={cn(
+                              "inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-bold tabular-price transition-all",
+                              active
+                                ? "border-primary bg-primary text-primary-foreground shadow-[0_0_14px_rgba(242,202,80,0.3)]"
+                                : "border-primary/30 bg-background/80 text-foreground hover:border-primary/70 hover:bg-primary/10"
+                            )}
+                          >
+                            <span>{variant.servingsLabel}</span>
+                            <span className={cn("text-[11px]", active ? "text-primary-foreground/85" : "text-primary")}>
+                              • {formatEgp(variant.product.price)}
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Price Box */}
               <div className="mt-5 flex items-baseline gap-3 rounded-2xl border border-primary/20 bg-card/90 p-4">

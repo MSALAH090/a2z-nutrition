@@ -382,10 +382,16 @@ export function AdminAiProductStudio({
             nicheImageUrl: localRes.renderedNiche.dataUrl,
           });
           setProcessingStage(null);
+          const servingsHint =
+            res.product.servingsCount && res.product.servingsCount > 0
+              ? ` • عدد السيرفات: ${res.product.servingsCount} سيرف`
+              : "";
           toast.success(
-            localRes.cutout.preservedOriginalAlpha
-              ? "تم تجهيز صورة السوق + العلبة المفرّغة (PNG) لجدار الصخر وملء البيانات!"
-              : "تم تفريغ العلبة بدقة (PNG شفاف للجدار) وتصميم صورة السوق وكتابة كل البيانات بنجاح!"
+            (localRes.cutout.preservedOriginalAlpha
+              ? "تم تجهيز صورة السوق + العلبة المفرّغة (PNG) لجدار الصخر وملء البيانات"
+              : "تم تفريغ العلبة بدقة (PNG شفاف للجدار) وتصميم صورة السوق وكتابة كل البيانات") +
+              servingsHint +
+              "!"
           );
           return;
         }
