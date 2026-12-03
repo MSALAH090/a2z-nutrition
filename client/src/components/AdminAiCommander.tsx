@@ -43,6 +43,7 @@ import {
 import { CampaignPosterPreview } from "@/components/CampaignPosterPreview";
 import { broadcastStorefrontUpdate } from "@/lib/instantNavigation";
 import { prepareImageForUpload } from "@/lib/compressImageForUpload";
+import { printOrderInvoice } from "@/lib/orderExports";
 import type {
   AiCategoryBannerId,
   AiCommanderProposal,
@@ -129,7 +130,7 @@ export function AdminAiCommander() {
       id: "welcome",
       role: "assistant",
       content:
-        "أهلاً بك في مركز ذكاء A2Z التنفيذي 👑\n\nاكتب أمرك مباشرة (أو اضغط «أوامر سريعة ⚡» أو ارفع صورة / كشف أسعار):\n• تحديث أسعار الشراء والبيع بالجملة وحساب هامش الربح.\n• تأكيد الطلبات المعلّقة، مراجعة التقييمات، وإدارة العروض والكوبونات.\n• تصميم صور وبانرات 8K أو تعديل أي صورة مرجعية.\n• أمان 100%: لا يُنفّذ أي تعديل قبل مراجعة الجدول والضغط على «اعتماد وتنفيذ الآن ✓».",
+        "أهلاً بك في نظام A2Z AI OS التنفيذي 👑\n\nالصلاحيات المفعّلة الآن بضغطة واحدة:\n• **رادار أسعار المنافسين الحي 🔍**: اسألني عن سعر أي منتج في السوق المصري (أعلى وأرخص منافس + ترشيح أفضل سعر حسب تكلفتك) أو استخدمه مباشرة من تبويب «الأسعار والمحاكي» وعند رفع أي منتج!\n• **مصنع الإعلانات الجاهزة 8K 🔥**: افتح تبويب «استوديو التصميم» لدمج صور منتجاتك الحقيقية في إعلانات 1:1 و4:5 و9:16 بنفس هوية التطبيق مع كابشن وسكريبت ريلز واستهداف مصر!\n• **الطلبات السريعة وخصم المخزون الفوري 🛒**: قولي «اعمل طلب كذا واخصمه من المخزون» أو الصق رسالة / سكرين شوت واتساب من عميل — أو اطلب استبدال منتج في طلب قائم!\n• **أمان 100%**: لا يُنفّذ أي تعديل قبل مراجعة الجدول والضغط على «اعتماد وتنفيذ الآن ✓» مع تراجع فوري.",
       createdAt: new Date().toLocaleTimeString("ar-EG", {
         hour: "2-digit",
         minute: "2-digit",
@@ -439,6 +440,7 @@ export function AdminAiCommander() {
                 ...m,
                 proposalStatus: "approved",
                 appliedSnapshotId: res.snapshot.id,
+                createdOrders: res.createdOrders ?? [],
               }
             : m
         )
@@ -529,6 +531,12 @@ export function AdminAiCommander() {
     setQuickCommandsOpen(false);
     if (cmd.openTab) {
       setActiveAiTab(cmd.openTab);
+      return;
+    }
+    if (cmd.prompt.endsWith("\n")) {
+      setActiveAiTab("chat");
+      setInput(cmd.prompt);
+      toast.info("أكمل التفاصيل (أو الصق رسالة/صورة واتساب) ثم اضغط إرسال!");
       return;
     }
     void handleSend(cmd.prompt);
@@ -1145,27 +1153,110 @@ export function AdminAiCommander() {
 
                         {msg.proposalStatus === "approved" &&
                           msg.appliedSnapshotId && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              <span className="text-xs font-bold text-emerald-500">
-                                ✓ تم تطبيق الخطة وتحديث المتجر بنجاح!
-                              </span>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={
-                                  rollingBackId === msg.appliedSnapshotId
-                                }
-                                onClick={() =>
-                                  void handleRollback(msg.appliedSnapshotId!)
-                                }
-                                className="h-8 rounded-lg border-amber-500/50 text-[11px] text-amber-500 hover:bg-amber-500/15"
-                              >
-                                <RotateCcw className="ml-1 size-3.5" />
-                                {rollingBackId === msg.appliedSnapshotId
-                                  ? "جاري التراجع..."
-                                  : "تراجع فوري ↩"}
-                              </Button>
+                            <div className="space-y-2.5 pt-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-emerald-500">
+                                  ✓ تم تطبيق الخطة وتحديث المتجر بنجاح!
+                                </span>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={
+                                    rollingBackId === msg.appliedSnapshotId
+                                  }
+                                  onClick={() =>
+                                    void handleRollback(msg.appliedSnapshotId!)
+                                  }
+                                  className="h-8 rounded-lg border-amber-500/50 text-[11px] text-amber-500 hover:bg-amber-500/15"
+                                >
+                                  <RotateCcw className="ml-1 size-3.5" />
+                                  {rollingBackId === msg.appliedSnapshotId
+                                    ? "جاري التراجع..."
+                                    : "تراجع فوري ↩"}
+                                </Button>
+                              </div>
+
+                              {/* Phase 3 Post-Execution Order Actions: 1-Tap WhatsApp Confirmation & Invoice Print */}
+                              {msg.createdOrders &&
+                                msg.createdOrders.length > 0 && (
+                                  <div className="space-y-2">
+                                    {msg.createdOrders.map((ord) => (
+                                      <div
+                                        key={ord.orderId}
+                                        className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                                      >
+                                        <div className="text-xs">
+                                          <p className="font-extrabold text-emerald-500">
+                                            طلب #{ord.orderId} — {ord.customerName}
+                                          </p>
+                                          <p className="text-[11px] text-muted-foreground">
+                                            الإجمالي: {ord.total} ج.م • تم خصم المخزون تلقائياً
+                                          </p>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          {ord.whatsappUrl && (
+                                            <a
+                                              href={ord.whatsappUrl}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-[11px] font-bold text-white hover:bg-emerald-700"
+                                            >
+                                              <MessageSquare className="size-3.5" />
+                                              تأكيد واتساب للعميل
+                                            </a>
+                                          )}
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => {
+                                              navigator.clipboard
+                                                ?.writeText(ord.whatsappMessage)
+                                                .catch(() => {});
+                                              toast.success(
+                                                "تم نسخ رسالة تأكيد الطلب!"
+                                              );
+                                            }}
+                                            className="h-8 rounded-lg text-[11px]"
+                                          >
+                                            نسخ الرسالة
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() =>
+                                              printOrderInvoice({
+                                                id: ord.orderId,
+                                                status: ord.status,
+                                                total: ord.total,
+                                                subtotal: ord.subtotal,
+                                                shippingCost: ord.shippingCost,
+                                                discountAmount:
+                                                  ord.discountAmount,
+                                                shippingName: ord.customerName,
+                                                shippingPhone: ord.customerPhone,
+                                                shippingCity: ord.shippingCity,
+                                                shippingAddress:
+                                                  ord.shippingAddress,
+                                                shippingZip: null,
+                                                shippingNotes: null,
+                                                paymentMethod: ord.paymentMethod,
+                                                createdAt: ord.createdAt,
+                                                items: ord.items,
+                                              })
+                                            }
+                                            className="h-8 rounded-lg text-[11px] border-primary/35 text-primary"
+                                          >
+                                            <Printer className="ml-1 size-3.5" />
+                                            طباعة فاتورة
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
                             </div>
                           )}
                       </div>

@@ -1533,6 +1533,43 @@ export async function updateOrderDetails(
   return true;
 }
 
+export async function replaceOrderItemsAndTotals(
+  orderId: number,
+  nextTotal: number,
+  nextItems: Array<{
+    productId: number;
+    quantity: number;
+    size: string;
+    price: number;
+    productName: string;
+    imageUrl: string;
+  }>,
+  nextFinancials: OrderFinancials
+): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  await db
+    .update(orders)
+    .set({ total: Math.max(0, Math.round(nextTotal)) })
+    .where(eq(orders.id, orderId));
+  await db.delete(orderItems).where(eq(orderItems.orderId, orderId));
+  if (nextItems.length > 0) {
+    await db.insert(orderItems).values(
+      nextItems.map((item) => ({
+        orderId,
+        productId: item.productId,
+        quantity: item.quantity,
+        size: item.size,
+        price: item.price,
+        productName: item.productName,
+        imageUrl: item.imageUrl,
+      }))
+    );
+  }
+  await saveOrderFinancials(orderId, nextFinancials);
+  return true;
+}
+
 export async function getOrderById(
   orderId: number,
   userId: number,

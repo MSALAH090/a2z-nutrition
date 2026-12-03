@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Sparkles, Wand2, KeyRound, CheckCircle2, RefreshCw, AlertCircle, Scissors, X } from "lucide-react";
+import { Sparkles, Wand2, KeyRound, CheckCircle2, RefreshCw, AlertCircle, Scissors, X, Globe } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import type { MarketPriceRadarResult } from "@shared/aiCommanderTypes";
+import { MarketPriceRadarCard } from "@/components/admin/ai/MarketPriceRadarCard";
 import {
   extractProductCutout,
   prepareImageForAiStudio,
@@ -34,6 +36,8 @@ interface AdminAiProductStudioProps {
   onApplyProduct: (data: AiFilledProductResult) => void;
   onSelectImageUrl: (url: string) => void;
   onSelectNicheImageUrl?: (url: string) => void;
+  onApplyMarketPrice?: (price: number, compareAtPrice: number | null) => void;
+  currentCostPrice?: number;
 }
 
 type MarketStudioStyle = Exclude<StudioStyle, "basalt_niche">;
@@ -49,6 +53,8 @@ export function AdminAiProductStudio({
   onApplyProduct,
   onSelectImageUrl,
   onSelectNicheImageUrl,
+  onApplyMarketPrice,
+  currentCostPrice,
 }: AdminAiProductStudioProps) {
   const utils = trpc.useUtils();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -103,6 +109,39 @@ export function AdminAiProductStudio({
 
   const uploadStudioMutation = trpc.admin.uploadImage.useMutation();
   const analyzeMutation = trpc.admin.aiAnalyzeProduct.useMutation();
+  const marketRadarMutation = trpc.admin.aiMarketPriceResearch.useMutation();
+  const [marketRadar, setMarketRadar] = useState<MarketPriceRadarResult | null>(null);
+  const [lastExtractedMeta, setLastExtractedMeta] = useState<{
+    name: string;
+    brand: string;
+    colorway: string;
+    price: number;
+  } | null>(null);
+
+  const runLiveMarketPriceLookup = (meta: {
+    name: string;
+    brand: string;
+    colorway: string;
+    price: number;
+  }) => {
+    setLastExtractedMeta(meta);
+    setMarketRadar(null);
+    void marketRadarMutation
+      .mutateAsync({
+        productName: meta.name,
+        brand: meta.brand,
+        sizeOrServings: meta.colorway || null,
+        currentPriceEgp: meta.price || null,
+        costPriceEgp:
+          currentCostPrice && currentCostPrice > 0 ? currentCostPrice : null,
+      })
+      .then((res) => {
+        setMarketRadar(res);
+      })
+      .catch(() => {
+        // Non-blocking: user can still retry manually via button
+      });
+  };
 
   const cancelCurrentRun = () => {
     activeRunIdRef.current += 1;
@@ -381,6 +420,12 @@ export function AdminAiProductStudio({
             imageUrl: localRes.rendered.dataUrl,
             nicheImageUrl: localRes.renderedNiche.dataUrl,
           });
+          runLiveMarketPriceLookup({
+            name: res.product.name,
+            brand: res.product.brand,
+            colorway: res.product.colorway,
+            price: res.product.suggestedPriceEgp,
+          });
           setProcessingStage(null);
           const servingsHint =
             res.product.servingsCount && res.product.servingsCount > 0
@@ -415,6 +460,12 @@ export function AdminAiProductStudio({
         ingredients: res.product.ingredients,
         price: res.product.suggestedPriceEgp,
         imageUrl: finalImageUrl,
+      });
+      runLiveMarketPriceLookup({
+        name: res.product.name,
+        brand: res.product.brand,
+        colorway: res.product.colorway,
+        price: res.product.suggestedPriceEgp,
       });
 
       setLastPreview({
@@ -489,6 +540,12 @@ export function AdminAiProductStudio({
         price: res.product.suggestedPriceEgp,
         imageUrl: keepImageUrl,
         nicheImageUrl: keepNicheUrl,
+      });
+      runLiveMarketPriceLookup({
+        name: res.product.name,
+        brand: res.product.brand,
+        colorway: res.product.colorway,
+        price: res.product.suggestedPriceEgp,
       });
       toast.success("تم استخراج وملء جميع بيانات المنتج العربية بنجاح!");
     } catch (err: any) {
@@ -829,6 +886,43 @@ export function AdminAiProductStudio({
             </button>
           </div>
         </div>
+      )}
+
+      {/* Phase 1 A2Z AI OS: Live Egypt Market Price Radar inside Product Upload Studio */}
+      {marketRadarMutation.isPending && (
+        <div className="rounded-xl border border-primary/30 bg-primary/8 px-3.5 py-3 text-xs font-bold text-primary flex items-center gap-2">
+          <RefreshCw className="size-4 animate-spin shrink-0" />
+          <span>
+            جاري البحث الحي على الإنترنت عن أسعار المنافسين في السوق المصري (أرخص سعر / أعلى سعر / الترشيح الأفضل)...
+          </span>
+        </div>
+      )}
+
+      {!marketRadarMutation.isPending && lastExtractedMeta && !marketRadar && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => runLiveMarketPriceLookup(lastExtractedMeta)}
+          className="w-full h-9 rounded-xl border-primary/35 text-xs font-bold text-primary hover:bg-primary/10"
+        >
+          <Globe className="ml-1.5 size-3.5" />
+          فحص أسعار المنافسين في السوق المصري الآن
+        </Button>
+      )}
+
+      {marketRadar && (
+        <MarketPriceRadarCard
+          result={marketRadar}
+          compact
+          applyButtonLabel="تطبيق السعر في النموذج"
+          onApplyTier={(tier) => {
+            onApplyMarketPrice?.(tier.priceEgp, tier.compareAtPriceEgp);
+            toast.success(
+              `تم تطبيق السعر (${tier.priceEgp} ج.م)${tier.compareAtPriceEgp ? ` والسعر قبل الخصم (${tier.compareAtPriceEgp} ج.م)` : ""} في بيانات المنتج!`
+            );
+          }}
+        />
       )}
     </div>
   );

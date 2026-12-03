@@ -1310,6 +1310,14 @@ export function AdminProductsTab() {
                   onSelectNicheImageUrl={(url) =>
                     setFormData((prev) => ({ ...prev, nicheImageUrl: url }))
                   }
+                  currentCostPrice={formData.costPrice}
+                  onApplyMarketPrice={(price, compareAtPrice) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      price,
+                      compareAtPrice,
+                    }))
+                  }
                 />
 
                 {/* Main Product Image */}

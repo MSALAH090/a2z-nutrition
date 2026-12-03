@@ -54,6 +54,8 @@ import {
   getGeminiApiKeyInfo,
   resetImageQuotaCache,
 } from "./_core/aiProductStudio";
+import { researchEgyptMarketPrices } from "./_core/aiMarketPriceRadar";
+import { generateReadyAdPackage } from "./_core/aiAdCreativeFactory";
 import {
   buildDailyExecutiveBriefing,
   compileAiProposal,
@@ -1975,6 +1977,110 @@ export const appRouter = router({
           snapshot: executed.snapshot,
           details: executed.details,
         };
+      }),
+
+    /** Phase 1 A2Z AI OS: Live Egypt Market Competitor Price Radar via Google Search Grounding */
+    aiMarketPriceResearch: adminProcedure
+      .input(
+        z.object({
+          productId: z.number().int().positive().optional(),
+          productName: z.string().trim().min(2).max(160).optional(),
+          brand: z.string().trim().max(80).optional().nullable(),
+          sizeOrServings: z.string().trim().max(80).optional().nullable(),
+          currentPriceEgp: z.number().min(0).max(100000).optional().nullable(),
+          costPriceEgp: z.number().min(0).max(100000).optional().nullable(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        let productName = input.productName?.trim() || "";
+        let brand = input.brand ?? null;
+        let sizeOrServings = input.sizeOrServings ?? null;
+        let currentPriceEgp = input.currentPriceEgp ?? null;
+        let costPriceEgp = input.costPriceEgp ?? null;
+
+        if (input.productId) {
+          const allProducts = await getAdminProductsWithInventory();
+          const found = allProducts.find((p) => p.id === input.productId);
+          if (!found) {
+            throw new TRPCError({ code: "NOT_FOUND", message: "المنتج المحدد غير موجود" });
+          }
+          productName = productName || found.name;
+          brand = brand ?? found.brand;
+          sizeOrServings = sizeOrServings ?? found.colorway ?? null;
+          currentPriceEgp = currentPriceEgp ?? found.price;
+          costPriceEgp = costPriceEgp ?? found.costPrice;
+        }
+
+        if (!productName) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "يرجى اختيار منتج من المتجر أو كتابة اسم المنتج للبحث عن أسعاره",
+          });
+        }
+
+        try {
+          return await researchEgyptMarketPrices({
+            productName,
+            brand,
+            sizeOrServings,
+            currentPriceEgp,
+            costPriceEgp,
+          });
+        } catch (err: any) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: err?.message || "تعذر البحث عن أسعار المنافسين حالياً",
+          });
+        }
+      }),
+
+    /** Phase 2 A2Z AI OS: Ready-to-Publish Ad Creative Factory (Real Cloud Products + A2Z Styles + Copy Pack) */
+    aiGenerateAdPackage: adminProcedure
+      .input(
+        z.object({
+          productIds: z.array(z.number().int().positive()).max(3).default([]),
+          platformPreset: z
+            .enum(["ig_post_1_1", "ig_fb_feed_4_5", "story_reel_9_16", "hero_banner_16_9"])
+            .default("ig_fb_feed_4_5"),
+          visualStyle: z
+            .enum([
+              "obsidian_gold_anubis",
+              "cyber_blue_lightning",
+              "volcanic_mass_ember",
+              "basalt_luxury_wall",
+            ])
+            .default("obsidian_gold_anubis"),
+          offerHeadline: z.string().trim().max(120).optional(),
+          priceBadgeText: z.string().trim().max(60).optional(),
+          couponCode: z.string().trim().max(32).optional(),
+          extraPrompt: z.string().trim().max(500).optional(),
+          styleReference: z
+            .object({
+              base64: z.string().min(20).max(12_000_000),
+              mimeType: z.string().min(5).max(40),
+            })
+            .nullable()
+            .optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        try {
+          return await generateReadyAdPackage({
+            productIds: input.productIds,
+            platformPreset: input.platformPreset,
+            visualStyle: input.visualStyle,
+            offerHeadline: input.offerHeadline,
+            priceBadgeText: input.priceBadgeText,
+            couponCode: input.couponCode,
+            extraPrompt: input.extraPrompt,
+            styleReference: input.styleReference ?? null,
+          });
+        } catch (err: any) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: err?.message || "تعذر توليد حزمة الإعلان حالياً — جرب مرة أخرى",
+          });
+        }
       }),
   }),
 

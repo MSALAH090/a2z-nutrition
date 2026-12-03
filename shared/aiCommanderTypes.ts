@@ -135,6 +135,36 @@ export type AiCategoryBannerId = "protein" | "massgainer" | "preworkout" | "crea
 
 export type AiDesignAspectRatio = "4:5" | "16:9" | "1:1" | "9:16";
 
+export type AiAdPlatformPreset =
+  | "ig_post_1_1"
+  | "ig_fb_feed_4_5"
+  | "story_reel_9_16"
+  | "hero_banner_16_9";
+
+export type AiAdVisualStyle =
+  | "obsidian_gold_anubis"
+  | "cyber_blue_lightning"
+  | "volcanic_mass_ember"
+  | "basalt_luxury_wall";
+
+export interface AiAdCopyPack {
+  shortCaptionAr: string;
+  longSalesCaptionAr: string;
+  reelScript15sAr: string;
+  targetAudienceEgyptAr: string;
+  hashtags: string[];
+  ctaAr: string;
+}
+
+export interface AiAdPackageResult {
+  image: AiGeneratedImagePayload;
+  copy: AiAdCopyPack;
+  productNames: string[];
+  platformPreset: AiAdPlatformPreset;
+  visualStyle: AiAdVisualStyle;
+  generatedAt: string;
+}
+
 export interface AiGeneratedImagePayload {
   dataUrl: string;
   base64: string;
@@ -267,20 +297,36 @@ export type AiCommanderAction =
     }
   | {
       type: "create_manual_order";
-      customerName: string;
-      customerPhone: string;
-      city: string;
-      address: string;
+      customerName?: string;
+      customerPhone?: string;
+      city?: string;
+      address?: string;
       notes?: string;
       paymentMethod?: "cod" | "instapay" | "vodafone_cash";
       status?: "pending" | "awaiting_payment" | "confirmed" | "shipped" | "delivered";
       customDiscount?: number;
       shippingCost?: number;
+      isQuickCashSale?: boolean;
       items: Array<{
-        productId: number;
+        productId?: number;
+        productName?: string;
         quantity: number;
         size?: string;
+        flavor?: string;
+        customUnitPrice?: number;
       }>;
+    }
+  | {
+      type: "replace_order_item";
+      orderId: number;
+      oldProductId?: number;
+      newProductId?: number;
+      newProductName?: string;
+      newQuantity?: number;
+      newSize?: string;
+      newFlavor?: string;
+      customUnitPrice?: number;
+      reason?: string;
     }
   | {
       type: "moderate_reviews";
@@ -421,6 +467,45 @@ export interface AiCommanderMessageInput {
   content: string;
 }
 
+export interface MarketCompetitorQuote {
+  storeName: string;
+  priceEgp: number;
+  productTitle: string;
+  url?: string | null;
+  note?: string | null;
+}
+
+export interface MarketPricingTierRecommendation {
+  tier: "competitive" | "balanced" | "luxury_anchor";
+  labelAr: string;
+  priceEgp: number;
+  compareAtPriceEgp: number | null;
+  netProfitEgp: number | null;
+  marginPct: number | null;
+  rationaleAr: string;
+}
+
+export interface MarketPriceRadarResult {
+  query: string;
+  productName: string;
+  brand?: string | null;
+  sizeOrServings?: string | null;
+  currentPriceEgp?: number | null;
+  costPriceEgp?: number | null;
+  minPriceEgp: number;
+  maxPriceEgp: number;
+  avgPriceEgp: number;
+  medianPriceEgp: number;
+  competitors: MarketCompetitorQuote[];
+  groundedSources: Array<{ title: string; url: string }>;
+  recommendations: MarketPricingTierRecommendation[];
+  positionVerdictAr: string;
+  summaryAr: string;
+  isLiveGrounded: boolean;
+  modelUsed: string;
+  searchedAt: string;
+}
+
 export interface AiCommanderChatResponse {
   reply: string;
   kpis?: AiCommanderKpi[];
@@ -428,6 +513,31 @@ export interface AiCommanderChatResponse {
   proposal?: AiCommanderProposal | null;
   generatedImage?: AiGeneratedImagePayload | null;
   modelUsed?: string;
+}
+
+export interface AiExecutedOrderReceipt {
+  orderId: number;
+  customerName: string;
+  customerPhone: string;
+  shippingCity: string;
+  shippingAddress: string;
+  total: number;
+  subtotal: number;
+  shippingCost: number;
+  discountAmount: number;
+  paymentMethod: string;
+  status: string;
+  createdAt: string;
+  whatsappUrl: string | null;
+  whatsappMessage: string;
+  items: Array<{
+    productId: number;
+    productName: string;
+    quantity: number;
+    size: string;
+    price: number;
+    imageUrl: string;
+  }>;
 }
 
 export interface AiActionSnapshotSummary {
@@ -451,7 +561,7 @@ export const CAMPAIGN_THEME_META: Record<
   }
 > = {
   default: {
-    labelAr: "الهوية الذهبية الأصلية (SOLE)",
+    labelAr: "الهوية الذهبية الأصلية (A2Z)",
     accentColor: "#f2ca50",
     secondaryColor: "#b8860b",
     badgeBg: "border-primary/35 bg-primary/15 text-primary",

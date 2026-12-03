@@ -1,6 +1,6 @@
-const STATIC_CACHE = "sole-static-v18";
-const IMAGE_CACHE = "sole-images-v18";
-const RUNTIME_CACHE = "sole-runtime-v18";
+const STATIC_CACHE = "sole-static-v19";
+const IMAGE_CACHE = "sole-images-v19";
+const RUNTIME_CACHE = "sole-runtime-v19";
 const ACTIVE_CACHES = [STATIC_CACHE, IMAGE_CACHE, RUNTIME_CACHE];
 
 const PRECACHE_VISUALS = [

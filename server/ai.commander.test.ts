@@ -340,7 +340,7 @@ describe("SOLE AI Commander — Approval Gate, Margin Guardrail & Campaigns", ()
       settings: {},
     });
     expect(resetProp).not.toBeNull();
-    expect(resetProp!.diffRows[0]?.after).toContain("SOLE");
+    expect(resetProp!.diffRows[0]?.after).toContain("A2Z");
   });
 
   it("compiles expanded executive permissions (products, bulk orders, reviews, CRM, suppliers, banners, settings, telegram) safely", () => {
@@ -507,6 +507,86 @@ describe("SOLE AI Commander — Approval Gate, Margin Guardrail & Campaigns", ()
     expect(prop!.diffRows[1].warning).toContain("خسارة");
     expect(prop!.marginWarnings.length).toBe(1);
     expect(prop!.financialImpactSummary).toContain("تكلفة المخزون");
+    expect(
+      verifyApprovalToken(prop!.proposalId, prop!.actions, prop!.issuedAt, prop!.approvalToken).valid
+    ).toBe(true);
+  });
+
+  it("compiles Phase 3 quick cash POS orders without phone/address, supports fuzzy name + flavor + customUnitPrice & margin shield", () => {
+    const productsById = makeSampleProducts();
+    const homeConfig = parseHomeLayoutConfig(null);
+    const prop = compileAiProposal({
+      title: "بيع سريع كاش وخصم فوري من المخزون",
+      summary: "تسجيل بيع مباشر لـ 2 علبة كرياتين بسعر مخصص مع خصم المخزون",
+      rawActions: [
+        {
+          type: "create_manual_order",
+          // No phone or address provided -> quick walk-in cash sale!
+          customerName: "كابتن يوسف",
+          items: [
+            // Fuzzy name lookup + flavor + custom unit price below cost triggers Margin Guardrail
+            { productName: "Creatine", quantity: 2, flavor: "تفاح أخضر", customUnitPrice: 600 },
+          ],
+        },
+      ],
+      productsById,
+      coupons: [],
+      homeConfig,
+      settings: {},
+    });
+
+    expect(prop).not.toBeNull();
+    expect(prop!.actions).toHaveLength(1);
+    const act = prop!.actions[0];
+    expect(act.type).toBe("create_manual_order");
+    if (act.type === "create_manual_order") {
+      expect(act.isQuickCashSale).toBe(true);
+      expect(act.status).toBe("delivered");
+      expect(act.items[0].productId).toBe(1);
+      expect(act.items[0].size).toContain("تفاح أخضر");
+      expect(act.items[0].customUnitPrice).toBe(600);
+    }
+    expect(prop!.diffRows[0].delta).toContain("مخزون 15←13");
+    expect(prop!.marginWarnings.some((w) => w.includes("درع الأرباح"))).toBe(true);
+    expect(
+      verifyApprovalToken(prop!.proposalId, prop!.actions, prop!.issuedAt, prop!.approvalToken).valid
+    ).toBe(true);
+  });
+
+  it("compiles Phase 3 replace_order_item swap action with stock delta and HMAC signing", () => {
+    const productsById = makeSampleProducts();
+    const homeConfig = parseHomeLayoutConfig(null);
+    const prop = compileAiProposal({
+      title: "استبدال صنف في طلب #55",
+      summary: "تبديل الكرياتين بواي بروتين مع تحديث المخزون والإجمالي",
+      rawActions: [
+        {
+          type: "replace_order_item",
+          orderId: 55,
+          oldProductId: 1,
+          newProductName: "Whey",
+          newQuantity: 1,
+          newFlavor: "شوكولاتة",
+          reason: "العميل طلب تغيير المنتج",
+        },
+      ],
+      productsById,
+      coupons: [],
+      homeConfig,
+      settings: {},
+    });
+
+    expect(prop).not.toBeNull();
+    expect(prop!.actions).toHaveLength(1);
+    const act = prop!.actions[0];
+    expect(act.type === "replace_order_item").toBe(true);
+    if (act.type === "replace_order_item") {
+      expect(act.orderId).toBe(55);
+      expect(act.oldProductId).toBe(1);
+      expect(act.newProductId).toBe(2);
+      expect(act.newSize).toContain("شوكولاتة");
+    }
+    expect(prop!.diffRows[0].entity).toContain("#55");
     expect(
       verifyApprovalToken(prop!.proposalId, prop!.actions, prop!.issuedAt, prop!.approvalToken).valid
     ).toBe(true);

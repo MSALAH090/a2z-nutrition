@@ -6,6 +6,7 @@ import type {
   HomeCampaignThemeId,
 } from "@shared/aiCommanderTypes";
 import { getAdminProductsWithInventory } from "../db";
+import { storageGetSignedUrl } from "../storage";
 import { getGeminiApiKeyInfo } from "./aiProductStudio";
 import { ENV } from "./env";
 
@@ -144,6 +145,92 @@ export function resolveLocalProductImageAsBase64(
   return null;
 }
 
+function isSafeRemoteImageUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "https:") return false;
+    const host = u.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host.endsWith(".local") ||
+      host.startsWith("127.") ||
+      host.startsWith("10.") ||
+      host.startsWith("192.168.") ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      host === "169.254.169.254" ||
+      host === "::1"
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchRemoteImageAsBase64(
+  url: string
+): Promise<{ data: string; mimeType: string } | null> {
+  if (!isSafeRemoteImageUrl(url)) return null;
+  try {
+    const resp = await fetch(url, { signal: AbortSignal.timeout(7_500) });
+    if (!resp.ok) return null;
+    const contentType = (resp.headers.get("content-type") || "").toLowerCase();
+    const arrBuf = await resp.arrayBuffer();
+    if (arrBuf.byteLength === 0 || arrBuf.byteLength > 9 * 1024 * 1024) {
+      return null;
+    }
+    const buf = Buffer.from(arrBuf);
+    const mimeType = contentType.includes("png")
+      ? "image/png"
+      : contentType.includes("webp")
+        ? "image/webp"
+        : "image/jpeg";
+    return { data: buf.toString("base64"), mimeType };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Full product image resolver supporting local disk, data URLs,
+ * Forge Cloud Storage (`/manus-storage/*`), AND safe public HTTPS URLs.
+ * Allows Gemini Image Generation to composite ACTUAL uploaded store tubs!
+ */
+export async function resolveProductImageAsBase64(
+  imageUrl?: string | null,
+  nicheImageUrl?: string | null
+): Promise<{ data: string; mimeType: string } | null> {
+  const local = resolveLocalProductImageAsBase64(imageUrl, nicheImageUrl);
+  if (local) return local;
+
+  const candidates = [nicheImageUrl, imageUrl]
+    .map((v) => String(v ?? "").trim())
+    .filter(Boolean);
+
+  for (const raw of candidates) {
+    if (raw.startsWith("/manus-storage/")) {
+      const relKey = raw.replace(/^\/manus-storage\//, "").split("?")[0];
+      if (!relKey) continue;
+      try {
+        const signed = await storageGetSignedUrl(relKey);
+        const fetched = await fetchRemoteImageAsBase64(signed);
+        if (fetched) return fetched;
+      } catch {
+        // try next candidate
+      }
+      continue;
+    }
+
+    if (raw.startsWith("https://")) {
+      const fetched = await fetchRemoteImageAsBase64(raw);
+      if (fetched) return fetched;
+    }
+  }
+
+  return null;
+}
+
 export function extractImageAndMetaFromGeminiResponse(payload: any): {
   data: string;
   mimeType: string;
@@ -226,17 +313,17 @@ export function extractImageAndMetaFromGeminiResponse(payload: any): {
 
 const THEME_VISUAL_DIRECTION: Record<HomeCampaignThemeId, string> = {
   black_friday:
-    "Ultra-luxury Black Friday commercial CGI campaign art for SOLE Nutrition: dark volcanic obsidian & fractured basalt architecture, dramatic molten 24K gold and deep crimson volumetric light shafts, floating glowing embers, cinematic depth of field.",
+    "Ultra-luxury Black Friday commercial CGI campaign art for A2Z Nutrition: dark volcanic obsidian & fractured basalt architecture, dramatic molten 24K gold and deep crimson volumetric light shafts, floating glowing embers, cinematic depth of field.",
   ramadan_gold:
-    "Ultra-luxury Ramadan Nights commercial CGI campaign art for SOLE Nutrition: deep midnight obsidian & royal emerald stone, sculptural 24K brushed gold crescent aura, warm lantern bokeh, serene architectural grandeur.",
+    "Ultra-luxury Ramadan Nights commercial CGI campaign art for A2Z Nutrition: deep midnight obsidian & royal emerald stone, sculptural 24K brushed gold crescent aura, warm lantern bokeh, serene architectural grandeur.",
   summer_ember:
-    "Ultra-luxury Summer Shred commercial CGI campaign art for SOLE Nutrition: dark volcanic stone bathed in molten solar amber & brushed gold kinetic light rays, crisp athletic energy, ultra-sharp editorial contrast.",
+    "Ultra-luxury Summer Shred commercial CGI campaign art for A2Z Nutrition: dark volcanic stone bathed in molten solar amber & brushed gold kinetic light rays, crisp athletic energy, ultra-sharp editorial contrast.",
   flash_sale:
-    "Ultra-luxury Flash Sale commercial CGI campaign art for SOLE Nutrition: pitch obsidian arena sliced by high-voltage electric gold & ruby light streaks, shattering stone energy, high-contrast minimalist drama.",
+    "Ultra-luxury Flash Sale commercial CGI campaign art for A2Z Nutrition: pitch obsidian arena sliced by high-voltage electric gold & ruby light streaks, shattering stone energy, high-contrast minimalist drama.",
   platinum_noir:
-    "Ultra-luxury Platinum VIP commercial CGI campaign art for SOLE Nutrition: architectural dark basalt monolith with brushed titanium silver & icy platinum volumetric spotlight halo, museum flagship lighting.",
+    "Ultra-luxury Platinum VIP commercial CGI campaign art for A2Z Nutrition: architectural dark basalt monolith with brushed titanium silver & icy platinum volumetric spotlight halo, museum flagship lighting.",
   default:
-    "Ultra-luxury SOLE Nutrition flagship commercial CGI art: deep volcanic obsidian & honed black basalt arena (#07090d) with sculptural 24K brushed gold rim lighting, cinematic volumetric smoke/haze, studio reflections.",
+    "Ultra-luxury A2Z Nutrition flagship commercial CGI art: deep volcanic obsidian & honed black basalt arena (#07090d) with sculptural 24K brushed gold rim lighting, cinematic volumetric smoke/haze, studio reflections.",
 };
 
 function buildEditPrompt(params: {
@@ -246,7 +333,7 @@ function buildEditPrompt(params: {
   isChainedTurn: boolean;
 }): string {
   const parts: string[] = [
-    "PRECISION COMMERCIAL IMAGE EDITING FOR SOLE NUTRITION:",
+    "PRECISION COMMERCIAL IMAGE EDITING FOR A2Z NUTRITION:",
     params.isChainedTurn
       ? "Apply ONLY the owner's requested edit to the image generated in the previous turn."
       : "Image 1 is the EXACT SOURCE IMAGE TO EDIT. Preserve its overall scene, framing, lighting, style, branding, and every untouched element verbatim.",
@@ -300,9 +387,9 @@ function buildGeneratePrompt(params: {
   ].filter(Boolean);
 
   const parts: string[] = [
-    `CREATE AN 8K CINEMATIC COMMERCIAL CGI & MEDIUM-FORMAT STUDIO ARTWORK (${ratioLabel}) FOR SOLE NUTRITION (LUXURY SPORTS NUTRITION BRAND).`,
+    `CREATE AN 8K CINEMATIC COMMERCIAL CGI & MEDIUM-FORMAT STUDIO ARTWORK (${ratioLabel}) FOR A2Z NUTRITION (LUXURY SPORTS NUTRITION BRAND).`,
     params.hasStyleReference
-      ? "STYLE & COMPOSITION REFERENCE (IMAGE 1): Study the attached reference image's exact visual aesthetic, cinematic lighting, dramatic 3D CGI atmosphere, color grading, and composition energy. Create a fresh, original masterpiece in THIS EXACT VISUAL LEAGUE tailored to SOLE Nutrition and the owner's prompt below — do NOT copy competitor logos or watermarks."
+      ? "STYLE & COMPOSITION REFERENCE (IMAGE 1): Study the attached reference image's exact visual aesthetic, cinematic lighting, dramatic 3D CGI atmosphere, color grading, and composition energy. Create a fresh, original masterpiece in THIS EXACT VISUAL LEAGUE tailored to A2Z Nutrition and the owner's prompt below — do NOT copy competitor logos or watermarks."
       : themeStyle,
     `OWNER'S CREATIVE BRIEF (TOP PRIORITY — OBEY EVERY DETAIL, SCENE, CHARACTER, LIGHTING, COLOR, TEXT, AND OBJECT): "${params.userInstruction.trim()}"`,
   ];
@@ -372,18 +459,25 @@ export async function generateOrEditAiImage(
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error("DB timeout")), 3000)),
       ]);
       const byId = new Map(allProducts.map((p) => [p.id, p]));
-      for (const pid of req.productIds.slice(0, 4)) {
-        const prod = byId.get(pid);
-        if (!prod) continue;
-        const resolved = resolveLocalProductImageAsBase64(prod.imageUrl, prod.nicheImageUrl);
-        if (resolved) {
-          refImages.push({
+      const resolvedEntries = await Promise.all(
+        req.productIds.slice(0, 4).map(async (pid) => {
+          const prod = byId.get(pid);
+          if (!prod) return null;
+          const resolved = await resolveProductImageAsBase64(
+            prod.imageUrl,
+            prod.nicheImageUrl
+          );
+          if (!resolved) return null;
+          return {
             id: prod.id,
             name: prod.name,
             data: resolved.data,
             mimeType: resolved.mimeType,
-          });
-        }
+          };
+        })
+      );
+      for (const entry of resolvedEntries) {
+        if (entry) refImages.push(entry);
       }
     } catch {
       // Non-fatal: continue without DB cutouts if DB is temporarily unreachable

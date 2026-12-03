@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Flame, Palette, RotateCcw, Sparkles } from "lucide-react";
+import { Flame, Megaphone, Palette, RotateCcw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AiCreativeDesignStudio } from "@/components/AiCreativeDesignStudio";
@@ -10,6 +10,7 @@ import {
   type HomeCampaignThemeId,
 } from "@shared/aiCommanderTypes";
 import { cn } from "@/lib/utils";
+import { AiAdFactoryPanel } from "./AiAdFactoryPanel";
 
 interface StudioProductItem {
   id: number;
@@ -33,7 +34,9 @@ export function AiStudioWorkspace({
   onPublished,
   onSendCampaignPrompt,
 }: AiStudioWorkspaceProps) {
-  const [studioMode, setStudioMode] = useState<"design" | "campaign">("design");
+  const [studioMode, setStudioMode] = useState<"ads" | "design" | "campaign">(
+    "ads"
+  );
   const [campTheme, setCampTheme] =
     useState<Exclude<HomeCampaignThemeId, "default">>("black_friday");
   const [campDiscount, setCampDiscount] = useState<number>(15);
@@ -47,37 +50,52 @@ export function AiStudioWorkspace({
 
   return (
     <div className="space-y-4">
-      {/* Clean 2-Mode Switcher Inside Creative Studio */}
-      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-border/80 bg-card/80 p-1.5">
+      {/* Clean 3-Mode Switcher Inside Creative Studio */}
+      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-border/80 bg-card/80 p-1.5">
+        <button
+          type="button"
+          onClick={() => setStudioMode("ads")}
+          className={cn(
+            "flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-[11px] sm:text-xs font-extrabold transition-all",
+            studioMode === "ads"
+              ? "btn-luxury-gold shadow-sm"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+          )}
+        >
+          <Megaphone className="size-3.5 shrink-0" />
+          <span className="truncate">مصنع الإعلانات 🔥</span>
+        </button>
         <button
           type="button"
           onClick={() => setStudioMode("design")}
           className={cn(
-            "flex items-center justify-center gap-2 rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold transition-all",
+            "flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-[11px] sm:text-xs font-extrabold transition-all",
             studioMode === "design"
               ? "btn-luxury-gold shadow-sm"
               : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
           )}
         >
-          <Palette className="size-4 shrink-0" />
-          <span className="truncate">استوديو الصور 8K</span>
+          <Palette className="size-3.5 shrink-0" />
+          <span className="truncate">استوديو 8K</span>
         </button>
         <button
           type="button"
           onClick={() => setStudioMode("campaign")}
           className={cn(
-            "flex items-center justify-center gap-2 rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold transition-all",
+            "flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-[11px] sm:text-xs font-extrabold transition-all",
             studioMode === "campaign"
               ? "btn-luxury-gold shadow-sm"
               : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
           )}
         >
-          <Flame className="size-4 shrink-0" />
-          <span className="truncate">مصمم الحملات الموسمية</span>
+          <Flame className="size-3.5 shrink-0" />
+          <span className="truncate">الحملات الموسمية</span>
         </button>
       </div>
 
-      {studioMode === "design" ? (
+      {studioMode === "ads" ? (
+        <AiAdFactoryPanel products={products} onPublished={onPublished} />
+      ) : studioMode === "design" ? (
         <AiCreativeDesignStudio
           products={products.map((p) => ({
             id: p.id,

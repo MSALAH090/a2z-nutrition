@@ -3,6 +3,7 @@ import type {
   AiCommanderKpi,
   AiCommanderProposal,
   AiCommanderReportTable,
+  AiExecutedOrderReceipt,
   AiGeneratedImagePayload,
 } from "@shared/aiCommanderTypes";
 import { toast } from "sonner";
@@ -20,6 +21,7 @@ export interface CommanderChatEntry {
   proposal?: AiCommanderProposal | null;
   proposalStatus?: "pending" | "approved" | "rejected";
   appliedSnapshotId?: number;
+  createdOrders?: AiExecutedOrderReceipt[];
   modelUsed?: string;
   createdAt: string;
 }
@@ -69,12 +71,34 @@ export const QUICK_COMMANDS: QuickCommandItem[] = [
     icon: "briefing",
   },
   {
+    label: "رادار أسعار المنافسين في مصر 🔍",
+    description: "بحث حي على جوجل لأرخص وأعلى سعر منافس + ترشيح أفضل سعر",
+    prompt: "",
+    category: "reports",
+    icon: "price",
+    openTab: "pricing",
+  },
+  {
     label: "تقرير الأرباح والمخزون والـ VIP",
     description: "جدول تفصيلي بالأرقام مع تصدير CSV وطباعة PDF",
     prompt:
       "اعطني تقرير مفصل بالأرقام عن صافي الربح والمخزون والنواقص وأحدث الطلبات المعلقة وكبار العملاء VIP",
     category: "reports",
     icon: "stock",
+  },
+  {
+    label: "تسجيل طلب سريع وخصم المخزون 🛒",
+    description: "اكتب أو الصق رسالة واتساب للعميل ليسجّل الطلب ويخصم المخزون فوراً",
+    prompt: "اعمل طلب للعميل واخصم الكمية من المخزون:\n",
+    category: "operations",
+    icon: "orders",
+  },
+  {
+    label: "استبدال منتج داخل طلب قائم 🔄",
+    description: "تبديل صنف بصنف آخر مع استرجاع مخزون القديم وخصم الجديد تلقائياً",
+    prompt: "بدّل في طلب رقم # المنتج القديم بالمنتج الجديد واحسب فرق السعر وعدّل المخزون:\n",
+    category: "operations",
+    icon: "reset",
   },
   {
     label: "أكّد الطلبات المعلّقة بالجملة",
@@ -99,6 +123,14 @@ export const QUICK_COMMANDS: QuickCommandItem[] = [
     icon: "reviews",
   },
   {
+    label: "مصنع الإعلانات الجاهزة 8K 🔥",
+    description: "إعلان بصور منتجاتك الحقيقية (1:1 / 4:5 / 9:16) + كابشن + سكريبت ريلز",
+    prompt: "",
+    category: "design",
+    icon: "design",
+    openTab: "studio",
+  },
+  {
     label: "إنشاء باندل ضخامة بخصم 10%",
     description: "دمج أفضل البروتين والكرياتين وحساب صافي الربح",
     prompt:
@@ -121,14 +153,6 @@ export const QUICK_COMMANDS: QuickCommandItem[] = [
       "اعمل لي تصميم وحملة بلاك فرايدي احترافية على الواجهة الرئيسية بنفس فخامة A2Z مع كوبون خصم 15% لمدة 5 أيام",
     category: "marketing",
     icon: "bf",
-  },
-  {
-    label: "صمّم إعلان 8K لعرض الكرياتين",
-    description: "صورة دعائية سينمائية فاخرة جاهزة للنشر",
-    prompt:
-      "صمّم لي صورة إعلان سينمائية 8K لعرض الكرياتين على صخر بازلت أسود وبرق أزرق كهربائي وشارة خصم 15%",
-    category: "design",
-    icon: "design",
   },
   {
     label: "إرجاع الواجهة للتصميم الأصلي",

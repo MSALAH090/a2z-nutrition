@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { computeAccountingAnalytics, DEFAULT_COST_RATIO } from "@shared/accountingMath";
 import { getShippingFeeForCity, normalizeEgyptPhone } from "@shared/egyptShipping";
-import { getPackUnitPrice, getPackUnits } from "@shared/packPricing";
+import { formatPackWithFlavor, getPackUnitPrice, getPackUnits } from "@shared/packPricing";
 import {
   buildSeasonalCampaignPreset,
   CAMPAIGN_THEME_META,
@@ -16,6 +16,7 @@ import {
   type AiCommanderProposal,
   type AiCommanderReportTable,
   type AiDesignAspectRatio,
+  type AiExecutedOrderReceipt,
   type AiGeneratedImagePayload,
   type AiOrderStatus,
   type AiPosterBadgeStyle,
@@ -56,6 +57,7 @@ import {
   normalizePhoneKey,
   parseHomeLayoutConfig,
   recordSupplierPayment,
+  replaceOrderItemsAndTotals,
   reserveStockForOrder,
   restoreStockForOrder,
   saveAiActionSnapshot,
@@ -76,6 +78,7 @@ import {
   type InlineImageInput,
 } from "./aiImageDesigner";
 import { getGeminiApiKeyInfo } from "./aiProductStudio";
+import { researchEgyptMarketPrices } from "./aiMarketPriceRadar";
 import { ENV } from "./env";
 import { getTelegramConfig, sendTelegramMessage } from "./telegram";
 
@@ -1299,31 +1302,93 @@ export function compileAiProposal(params: {
         }
       }
     } else if (act.type === "create_manual_order") {
-      const customerName = String(act.customerName || "").trim().slice(0, 120);
-      const customerPhone = String(act.customerPhone || "").trim().slice(0, 30);
-      const city = String(act.city || "القاهرة").trim().slice(0, 80);
-      const address = String(act.address || city).trim().slice(0, 300);
+      const resolveProduct = (pid?: number, pName?: string) => {
+        if (pid && params.productsById.has(Number(pid))) {
+          return params.productsById.get(Number(pid)) ?? null;
+        }
+        const query = String(pName || "").trim().toLowerCase();
+        if (!query) return null;
+        const tokens = query.split(/[\s\-_/،,+]+/).filter((t) => t.length >= 2);
+        let best: LiveStoreContext["products"][number] | null = null;
+        let bestScore = 0;
+        params.productsById.forEach((p) => {
+          const hay = `${p.name} ${p.brand} ${p.colorway || ""} ${p.category}`.toLowerCase();
+          if (hay.includes(query)) {
+            best = p;
+            bestScore = 999;
+            return;
+          }
+          let score = 0;
+          for (const tok of tokens) {
+            if (hay.includes(tok)) score += tok.length >= 3 ? 3 : 1;
+          }
+          if (score > bestScore && score >= 3) {
+            bestScore = score;
+            best = p;
+          }
+        });
+        return best;
+      };
+
+      const rawPhone = String(act.customerPhone || "").trim().slice(0, 30);
+      const isQuickCashSale =
+        Boolean(act.isQuickCashSale) || rawPhone.length < 6;
+      const customerName =
+        String(act.customerName || "").trim().slice(0, 120) ||
+        (isQuickCashSale ? "عميل بيع مباشر (كاش)" : "عميل واتساب");
+      const customerPhone =
+        rawPhone.length >= 6 ? rawPhone : "01000000000";
+      const city =
+        String(act.city || "").trim().slice(0, 80) ||
+        (isQuickCashSale ? "استلام مباشر" : "القاهرة");
+      const address =
+        String(act.address || "").trim().slice(0, 300) ||
+        (isQuickCashSale ? "استلام مباشر / بيع سريع" : city);
+
       const validItems = (act.items || [])
         .map((it) => {
-          const prod = params.productsById.get(Number(it.productId));
+          const prod = resolveProduct(it.productId, it.productName);
           if (!prod) return null;
           const quantity = Math.max(1, Math.min(50, Math.round(Number(it.quantity || 1))));
+          const basePack = String(it.size || "عبوة واحدة").trim().slice(0, 40);
+          const flavor = String(it.flavor || "").trim().slice(0, 35);
+          const finalSize = flavor
+            ? formatPackWithFlavor(basePack, flavor).slice(0, 60)
+            : basePack.slice(0, 60);
+          const customUnitPrice =
+            typeof it.customUnitPrice === "number" &&
+            Number.isFinite(it.customUnitPrice) &&
+            it.customUnitPrice > 0
+              ? Math.round(it.customUnitPrice)
+              : undefined;
+          const unitPrice =
+            customUnitPrice ??
+            getPackUnitPrice(finalSize, prod.price, prod.allowPackDiscount);
           return {
             productId: prod.id,
             quantity,
-            size: String(it.size || "عبوة واحدة").trim().slice(0, 60),
+            size: finalSize,
+            flavor: flavor || undefined,
+            customUnitPrice,
+            unitPrice,
             prod,
           };
         })
         .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
-      if (customerName && customerPhone.length >= 6 && validItems.length > 0) {
+      if (validItems.length > 0) {
         const subtotal = validItems.reduce(
-          (sum, it) => sum + getPackUnitPrice(it.size, it.prod.price, it.prod.allowPackDiscount) * it.quantity,
+          (sum, it) => sum + it.unitPrice * it.quantity,
           0
         );
-        const customDiscount = Math.min(subtotal, Math.max(0, Math.round(Number(act.customDiscount || 0))));
-        const shippingCost = Math.max(0, Math.round(Number(act.shippingCost ?? 0)));
+        const customDiscount = Math.min(
+          subtotal,
+          Math.max(0, Math.round(Number(act.customDiscount || 0)))
+        );
+        const shippingCost = Math.max(
+          0,
+          Math.round(Number(act.shippingCost ?? 0))
+        );
         const total = Math.max(0, subtotal - customDiscount + shippingCost);
 
         for (const it of validItems) {
@@ -1333,7 +1398,26 @@ export function compileAiProposal(params: {
               `⚠️ تنبيه مخزون: منتج «${it.prod.name}» المطلوب منه ${needed} عبوة بينما المتاح في المخزون ${it.prod.stock} فقط!`
             );
           }
+          if (
+            it.customUnitPrice &&
+            it.prod.costPrice > 0 &&
+            it.customUnitPrice < it.prod.costPrice * getPackUnits(it.size)
+          ) {
+            marginWarnings.push(
+              `⚠️ درع الأرباح: سعر البيع المخصص لـ «${it.prod.name}» (${formatEgpPlain(it.customUnitPrice)}) أقل من سعر التكلفة (${formatEgpPlain(it.prod.costPrice * getPackUnits(it.size))})!`
+            );
+          }
         }
+
+        const resolvedStatus =
+          act.status &&
+          ["pending", "awaiting_payment", "confirmed", "shipped", "delivered"].includes(
+            act.status
+          )
+            ? act.status
+            : isQuickCashSale
+              ? "delivered"
+              : "confirmed";
 
         sanitizedActions.push({
           type: "create_manual_order",
@@ -1341,26 +1425,102 @@ export function compileAiProposal(params: {
           customerPhone,
           city,
           address,
-          notes: act.notes ? String(act.notes).trim().slice(0, 400) : "طلب مسجل عبر القائد الذكي AI",
+          notes: act.notes
+            ? String(act.notes).trim().slice(0, 400)
+            : isQuickCashSale
+              ? "بيع سريع وخصم فوري من المخزون عبر A2Z AI"
+              : "طلب مسجل عبر A2Z AI",
           paymentMethod:
             act.paymentMethod === "instapay" || act.paymentMethod === "vodafone_cash"
               ? act.paymentMethod
               : "cod",
-          status:
-            act.status && ["pending", "awaiting_payment", "confirmed", "shipped", "delivered"].includes(act.status)
-              ? act.status
-              : "confirmed",
+          status: resolvedStatus,
           customDiscount,
           shippingCost,
-          items: validItems.map(({ productId, quantity, size }) => ({ productId, quantity, size })),
+          isQuickCashSale,
+          items: validItems.map(({ productId, quantity, size, flavor, customUnitPrice }) => ({
+            productId,
+            quantity,
+            size,
+            ...(flavor ? { flavor } : {}),
+            ...(customUnitPrice ? { customUnitPrice } : {}),
+          })),
+        });
+
+        const stockSummary = validItems
+          .map((i) => {
+            const units = i.quantity * getPackUnits(i.size);
+            const afterStock = Math.max(0, i.prod.stock - units);
+            return `${i.prod.name} (مخزون ${i.prod.stock}←${afterStock})`;
+          })
+          .join(" • ");
+
+        diffRows.push({
+          entity: `طلب ذكي: ${customerName}`,
+          field: "إنشاء طلب وخصم المخزون تلقائياً",
+          before: "غير مسجل",
+          after: `${validItems.map((i) => `${i.prod.name} ×${i.quantity}`).join(" + ")} — الإجمالي ${formatEgpPlain(total)}`,
+          delta: `${isQuickCashSale ? "بيع مباشر" : `${city} | ${customerPhone}`} • ${stockSummary}`,
+        });
+      }
+    } else if (act.type === "replace_order_item") {
+      const orderId = Number(act.orderId);
+      const resolveNewProd = () => {
+        if (act.newProductId && params.productsById.has(Number(act.newProductId))) {
+          return params.productsById.get(Number(act.newProductId)) ?? null;
+        }
+        const q = String(act.newProductName || "").trim().toLowerCase();
+        if (!q) return null;
+        let found: LiveStoreContext["products"][number] | null = null;
+        params.productsById.forEach((p) => {
+          if (!found && `${p.name} ${p.brand}`.toLowerCase().includes(q)) {
+            found = p;
+          }
+        });
+        return found;
+      };
+      const newProd = resolveNewProd();
+      if (Number.isInteger(orderId) && orderId > 0 && newProd) {
+        const newQuantity = Math.max(1, Math.min(50, Math.round(Number(act.newQuantity || 1))));
+        const basePack = String(act.newSize || "عبوة واحدة").trim().slice(0, 40);
+        const newFlavor = String(act.newFlavor || "").trim().slice(0, 35);
+        const finalSize = newFlavor
+          ? formatPackWithFlavor(basePack, newFlavor).slice(0, 60)
+          : basePack.slice(0, 60);
+        const customUnitPrice =
+          typeof act.customUnitPrice === "number" &&
+          Number.isFinite(act.customUnitPrice) &&
+          act.customUnitPrice > 0
+            ? Math.round(act.customUnitPrice)
+            : undefined;
+        const needed = newQuantity * getPackUnits(finalSize);
+        if (needed > newProd.stock) {
+          marginWarnings.push(
+            `⚠️ تنبيه مخزون للاستبدال: «${newProd.name}» المطلوب ${needed} عبوة بينما المتاح ${newProd.stock} فقط!`
+          );
+        }
+        const oldProd = act.oldProductId
+          ? params.productsById.get(Number(act.oldProductId))
+          : undefined;
+
+        sanitizedActions.push({
+          type: "replace_order_item",
+          orderId,
+          ...(act.oldProductId ? { oldProductId: Number(act.oldProductId) } : {}),
+          newProductId: newProd.id,
+          newQuantity,
+          newSize: finalSize,
+          ...(newFlavor ? { newFlavor } : {}),
+          ...(customUnitPrice ? { customUnitPrice } : {}),
+          reason: act.reason ? String(act.reason).trim().slice(0, 200) : "استبدال صنف بطلب العميل",
         });
 
         diffRows.push({
-          entity: `طلب POS: ${customerName}`,
-          field: "إنشاء طلب يدوي وخصم المخزون",
-          before: "غير مسجل",
-          after: `${validItems.map((i) => `${i.prod.name} ×${i.quantity}`).join(" + ")} — الإجمالي ${formatEgpPlain(total)}`,
-          delta: `${city} | ${customerPhone}`,
+          entity: `تعديل/استبدال صنف في طلب #${orderId}`,
+          field: "تبديل المنتج ومزامنة المخزون والإجمالي",
+          before: oldProd ? oldProd.name : "الصنف السابق بالطلب",
+          after: `${newProd.name} ×${newQuantity} (${finalSize})`,
+          delta: `استرجاع مخزون القديم + خصم ${needed} من ${newProd.name}`,
         });
       }
     } else if (act.type === "moderate_reviews") {
@@ -1797,7 +1957,14 @@ ${visualHints ? `\nسياق الصور المرفقة حالياً:\n${visualHin
 4. صلاحياتك التنفيذية الكاملة (يمكنك دمج أكثر من إجراء في خطة \`proposal\` واحدة):
    - المنتجات: \`create_product\`, \`update_product_details\`, \`update_product_prices\`, \`update_product_stock\`, \`update_product_flags\`, \`delete_product\`.
    - العروض والباندلات والكوبونات: \`configure_bundle\`, \`create_coupon\`, \`toggle_coupon\`, \`delete_coupon\`.
-   - الطلبات والمبيعات: \`update_order_status\`, \`bulk_update_order_status\`, \`update_order_details\`, \`create_manual_order\`.
+   - الطلبات والمبيعات: \`update_order_status\`, \`bulk_update_order_status\`, \`update_order_details\`, \`create_manual_order\`, \`replace_order_item\`.
+   - صلاحيات الطلبات الذكية وخصم المخزون الفوري (Smart AI POS & WhatsApp-to-Order):
+     * عند قول صاحب المتجر «اعمل طلب كذا واخصمه من المخزون» أو «بعت 2 كرياتين لمحمد بـ 1600» أو لصق محادثة/سكرين شوت واتساب من عميل: استخدم \`create_manual_order\` فوراً!
+     * لو لم يذكر رقم هاتف أو عنوان (بيع كاش مباشر/استلام من المحل): ضع \`isQuickCashSale: true\` و \`status: "delivered"\` و \`shippingCost: 0\` بدون أن ترفض أو تطلب بيانات إضافية!
+     * لو ذكر نكهة (مثل شوكولاتة / تفاح): ضعها في \`flavor\` ليتم خصمها من مخزون النكهة تلقائياً!
+     * لو ذكر سعر بيع خاص مختلف عن سعر الموقع: ضعه في \`customUnitPrice\`.
+     * لو طلب استبدال منتج بمنتج آخر داخل طلب قائم (مثل «بدّل في طلب #12 الكرياتين 30 بـ 60 سكوب»): استخدم \`replace_order_item\` ليتم إرجاع مخزون القديم وخصم الجديد وتحديث الإجمالي تلقائياً!
+     * عند رفع سكرين شوت محادثة واتساب لطلب عميل: استخرج الاسم والموبايل والمحافظة والعنوان والمنتجات والكميات وجهّز \`create_manual_order\` (واترك \`imageRequest: null\`).
    - العملاء والتقييمات: \`update_customer_crm\`, \`moderate_reviews\`.
    - الموردون والمشتريات والحسابات: \`create_supplier\`, \`record_supplier_payment\`, \`create_purchase_invoice\`, \`add_expense\`, \`delete_expense\`, \`update_opening_capital\`.
    - الواجهة والبانرات والإعدادات وتليجرام: \`update_home_campaign\`, \`update_category_banners\`, \`update_store_settings\`, \`send_telegram_alert\`.
@@ -1832,7 +1999,8 @@ ${visualHints ? `\nسياق الصور المرفقة حالياً:\n${visualHin
       // { "type": "update_order_status", "orderId": 102, "newStatus": "confirmed" }
       // { "type": "bulk_update_order_status", "orderIds": [101, 102], "newStatus": "confirmed", "reason": "..." }
       // { "type": "update_order_details", "orderId": 102, "shippingName": "...", "shippingPhone": "...", "shippingCity": "...", "shippingAddress": "...", "shippingNotes": "..." }
-      // { "type": "create_manual_order", "customerName": "...", "customerPhone": "010...", "city": "القاهرة", "address": "...", "paymentMethod": "cod", "status": "confirmed", "customDiscount": 0, "shippingCost": 50, "items": [{ "productId": 1, "quantity": 1, "size": "عبوة واحدة" }] }
+      // { "type": "create_manual_order", "customerName": "...", "customerPhone": "010...", "city": "القاهرة", "address": "...", "paymentMethod": "cod", "status": "confirmed", "customDiscount": 0, "shippingCost": 50, "isQuickCashSale": false, "items": [{ "productId": 1, "quantity": 1, "size": "عبوة واحدة", "flavor": "شوكولاتة", "customUnitPrice": 850 }] }
+      // { "type": "replace_order_item", "orderId": 102, "oldProductId": 1, "newProductId": 2, "newQuantity": 1, "newSize": "عبوة واحدة", "newFlavor": "فانيليا", "reason": "تبديل بناء على طلب العميل" }
       // { "type": "moderate_reviews", "items": [{ "reviewId": 5, "action": "approve" }] }
       // { "type": "update_customer_crm", "phone": "010...", "customerName": "...", "isVip": true, "isBlocked": false, "notes": "..." }
       // { "type": "create_supplier", "name": "...", "phone": "...", "notes": "..." }
@@ -2412,6 +2580,64 @@ function detectLocalImageRequest(
  * generative image design & surgical conversational image editing directly in chat!
  * NEVER mutates any DB table!
  */
+function detectMarketPriceResearchIntent(
+  text: string,
+  ctx: LiveStoreContext
+): {
+  productName: string;
+  brand?: string | null;
+  sizeOrServings?: string | null;
+  matchedProduct?: LiveStoreContext["products"][number];
+} | null {
+  const lower = text.toLowerCase();
+  const hasMarketSignal =
+    /(منافس|المنافسين|السوق|اعلى سعر|أعلى سعر|ارخص سعر|أرخص سعر|بكام في|بكام ف |في مصر|ف مصر|ابحث.*سعر|سعر.*السوق|اسعر.*كام|أسعر.*كام|رادار السعر|رادار الأسعار|رادار الاسعار|قارن.*السوق|competitor|market price)/i.test(
+      text
+    );
+  if (!hasMarketSignal) return null;
+
+  // Try matching an existing catalog product by name / brand / slug tokens
+  let bestProduct: LiveStoreContext["products"][number] | undefined;
+  let bestScore = 0;
+  for (const prod of ctx.products) {
+    const tokens = `${prod.name} ${prod.brand} ${prod.colorway || ""}`
+      .toLowerCase()
+      .split(/[\s\-_/،,]+/)
+      .filter((t) => t.length >= 2);
+    let score = 0;
+    for (const tok of tokens) {
+      if (lower.includes(tok)) score += tok.length >= 4 ? 3 : 1;
+    }
+    if (score > bestScore && score >= 4) {
+      bestScore = score;
+      bestProduct = prod;
+    }
+  }
+
+  if (bestProduct) {
+    return {
+      productName: bestProduct.name,
+      brand: bestProduct.brand,
+      sizeOrServings: bestProduct.colorway ?? null,
+      matchedProduct: bestProduct,
+    };
+  }
+
+  // Strip command filler words to extract external product name
+  const cleaned = text
+    .replace(
+      /(ابحثلي|ابحث لي|ابحث|شوفلي|شوف لي|هاتلي|قارن|اعلى سعر|أعلى سعر|ارخص سعر|أرخص سعر|سعر|اسعار|أسعار|المنافسين|منافس|في السوق المصري|في السوق|السوق المصري|في مصر|ف مصر|على الانترنت|ع الانترنت|على جوجل|ع جوجل|وقولي|ورشحلي|اسعر على كام|أسعر على كام|بكام|للمنتج|المنتج|رادار|عن)/gi,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (cleaned.length >= 3) {
+    return { productName: cleaned.slice(0, 120) };
+  }
+  return null;
+}
+
 export async function runAdminAiCommanderChat(
   messages: AiCommanderMessageInput[],
   options?: AdminAiCommanderChatOptions
@@ -2419,6 +2645,121 @@ export async function runAdminAiCommanderChat(
   const ctx = await buildLiveStoreContext();
   const lastUserMsg =
     [...messages].reverse().find((m) => m.role === "user")?.content?.trim() || "";
+
+  // Phase 1 A2Z AI OS: Intercept live Egypt market price radar queries directly!
+  const marketReq = !options?.attachmentImage
+    ? detectMarketPriceResearchIntent(lastUserMsg, ctx)
+    : null;
+  if (marketReq) {
+    try {
+      const radar = await researchEgyptMarketPrices({
+        productName: marketReq.productName,
+        brand: marketReq.brand,
+        sizeOrServings: marketReq.sizeOrServings,
+        currentPriceEgp: marketReq.matchedProduct?.price ?? null,
+        costPriceEgp: marketReq.matchedProduct?.costPrice ?? null,
+      });
+
+      const balanced = radar.recommendations.find((r) => r.tier === "balanced") ?? radar.recommendations[0];
+      const competitive = radar.recommendations.find((r) => r.tier === "competitive");
+      const luxury = radar.recommendations.find((r) => r.tier === "luxury_anchor");
+
+      const recLines = [competitive, balanced, luxury]
+        .filter((r): r is NonNullable<typeof r> => Boolean(r))
+        .map((r) => {
+          const profitTxt =
+            r.netProfitEgp !== null && r.marginPct !== null
+              ? ` (صافي ربحك: +${formatEgpPlain(r.netProfitEgp)} • هامش ${r.marginPct}%)`
+              : "";
+          const cmpTxt = r.compareAtPriceEgp
+            ? ` — سعر قبل الخصم: ${formatEgpPlain(r.compareAtPriceEgp)}`
+            : "";
+          return `• **${r.labelAr}:** ${formatEgpPlain(r.priceEgp)}${cmpTxt}${profitTxt}`;
+        })
+        .join("\n");
+
+      const reply = `🔎 **رادار أسعار السوق المصري الحي — ${radar.productName}** ${radar.isLiveGrounded ? "(بحث حي على Google ✓)" : "(تحليل السوق المصري)"}\n\n${radar.positionVerdictAr}\n\n${radar.summaryAr}\n\n**توصيات التسعير الذكية لـ A2Z:**\n${recLines}`;
+
+      const kpis: AiCommanderKpi[] = [
+        {
+          label: "أرخص سعر في مصر",
+          value: formatEgpPlain(radar.minPriceEgp),
+          hint: radar.competitors[0]?.storeName || "أقل منافس",
+          tone: "neutral",
+        },
+        {
+          label: "أعلى سعر في مصر",
+          value: formatEgpPlain(radar.maxPriceEgp),
+          hint: radar.competitors[radar.competitors.length - 1]?.storeName || "أعلى منافس",
+          tone: "neutral",
+        },
+        {
+          label: "متوسط السوق",
+          value: formatEgpPlain(radar.avgPriceEgp),
+          hint: `الوسيط: ${formatEgpPlain(radar.medianPriceEgp)}`,
+          tone: "gold",
+        },
+        {
+          label: "السعر المرشّح لـ A2Z",
+          value: formatEgpPlain(balanced?.priceEgp ?? radar.avgPriceEgp),
+          hint:
+            balanced?.marginPct !== null && balanced?.marginPct !== undefined
+              ? `هامش ربح ${balanced.marginPct}%`
+              : "الترشيح المتوازن ★",
+          tone: "green",
+        },
+      ];
+
+      const reportTable: AiCommanderReportTable | null =
+        radar.competitors.length > 0
+          ? {
+              title: `مقارنة أسعار المنافسين في مصر — ${radar.productName}`,
+              columns: ["المتجر", "السعر (ج.م)", "تفاصيل المنتج", "ملاحظة / الرابط"],
+              rows: radar.competitors.map((c) => [
+                c.storeName,
+                formatEgpPlain(c.priceEgp),
+                c.productTitle,
+                c.url || c.note || "—",
+              ]),
+            }
+          : null;
+
+      let proposal: AiCommanderProposal | null = null;
+      if (marketReq.matchedProduct && balanced && balanced.priceEgp !== marketReq.matchedProduct.price) {
+        proposal = compileAiProposal({
+          title: `تحديث سعر «${marketReq.matchedProduct.name}» وفق رادار السوق المصري`,
+          summary: `تطبيق الترشيح المتوازن (${formatEgpPlain(balanced.priceEgp)}) بناءً على أسعار المنافسين الحية في مصر.`,
+          rawActions: [
+            {
+              type: "update_product_prices",
+              reason: "تسعير مبني على رادار المنافسين الحي في السوق المصري",
+              items: [
+                {
+                  productId: marketReq.matchedProduct.id,
+                  newPrice: balanced.priceEgp,
+                  newCompareAtPrice: balanced.compareAtPriceEgp,
+                },
+              ],
+            },
+          ],
+          productsById: ctx.productsById,
+          coupons: ctx.coupons,
+          homeConfig: ctx.homeConfig,
+          settings: ctx.settings,
+        });
+      }
+
+      return {
+        reply,
+        kpis,
+        reportTable,
+        proposal,
+        modelUsed: `${radar.modelUsed} (Google Search)`,
+      };
+    } catch {
+      // Fall through cleanly to normal AI Commander if live search fails
+    }
+  }
 
   const { apiKey } = await getGeminiApiKeyInfo();
   if (!apiKey) {
@@ -2678,6 +3019,25 @@ interface RollbackPayload {
     shippingNotes: string | null;
   }>;
   createdOrderIds?: number[];
+  replacedOrderItemsBefore?: Array<{
+    orderId: number;
+    previousTotal: number;
+    previousSubtotal: number;
+    previousShippingCost: number;
+    previousActualCourierCost?: number;
+    previousDiscountAmount: number;
+    previousCouponCode?: string | null;
+    previousItems: Array<{
+      productId: number;
+      quantity: number;
+      size: string;
+      price: number;
+      productName: string;
+      imageUrl: string;
+    }>;
+    restoredItem: { productId: number; quantity: number; size: string; productName: string };
+    reservedItem: { productId: number; quantity: number; size: string; productName: string };
+  }>;
   reviewsBefore?: Array<{ id: number; isApproved: boolean }>;
   crmBefore?: Array<{ contactKey: string; note: string; isBlocked: boolean }>;
   createdExpenseIds: string[];
@@ -2703,6 +3063,7 @@ export async function executeApprovedAiProposal(input: {
   snapshot: AiActionSnapshotSummary;
   appliedCount: number;
   details: string[];
+  createdOrders: AiExecutedOrderReceipt[];
 }> {
   const verification = verifyApprovalToken(
     input.proposalId,
@@ -2729,6 +3090,7 @@ export async function executeApprovedAiProposal(input: {
     ordersBefore: [],
     orderDetailsBefore: [],
     createdOrderIds: [],
+    replacedOrderItemsBefore: [],
     reviewsBefore: [],
     crmBefore: [],
     createdExpenseIds: [],
@@ -2741,6 +3103,7 @@ export async function executeApprovedAiProposal(input: {
   let homeConfigDirty = false;
   let appliedCount = 0;
   const details: string[] = [];
+  const createdOrders: AiExecutedOrderReceipt[] = [];
 
   for (const act of input.actions) {
     if (act.type === "update_product_prices") {
@@ -3160,17 +3523,26 @@ export async function executeApprovedAiProposal(input: {
       }
     } else if (act.type === "create_manual_order") {
       const adminUser = await ensureAdminOwnerUser();
-      const cleanPhone = normalizeEgyptPhone(act.customerPhone) || act.customerPhone.trim();
+      const rawPhone = (act.customerPhone || "").trim();
+      const cleanPhone = normalizeEgyptPhone(rawPhone) || rawPhone || "01000000000";
+      const customerName = (act.customerName || "").trim() || "عميل بيع مباشر (كاش)";
+      const city = (act.city || "").trim() || (act.isQuickCashSale ? "استلام مباشر" : "القاهرة");
+      const address = (act.address || "").trim() || (act.isQuickCashSale ? "استلام مباشر / بيع سريع" : city);
       const accountingState = await getAccountingState();
       let subtotal = 0;
       const costMap: HistoricalItemCostMap = {};
       const verifiedItems = act.items
         .map((it, idx) => {
-          const prod = ctx.productsById.get(it.productId);
+          const prod = it.productId ? ctx.productsById.get(it.productId) : undefined;
           if (!prod) return null;
           const size = it.size || "عبوة واحدة";
           const unitsPerPack = getPackUnits(size);
-          const linePrice = getPackUnitPrice(size, prod.price, prod.allowPackDiscount);
+          const linePrice =
+            typeof it.customUnitPrice === "number" &&
+            Number.isFinite(it.customUnitPrice) &&
+            it.customUnitPrice > 0
+              ? Math.round(it.customUnitPrice)
+              : getPackUnitPrice(size, prod.price, prod.allowPackDiscount);
           subtotal += linePrice * it.quantity;
           const invEntry = accountingState.inventory[String(prod.id)];
           const unitCost =
@@ -3201,22 +3573,25 @@ export async function executeApprovedAiProposal(input: {
         );
         const discountAmount = Math.min(subtotal, Math.max(0, Math.round(act.customDiscount || 0)));
         const shippingCost = Math.max(0, Math.round(act.shippingCost ?? 0));
-        const zoneFee = getShippingFeeForCity(act.city, {
-          cairoGiza: parseInt(ctx.settings["shipping_fee"] || "50", 10),
-          deltaCanal: parseInt(ctx.settings["shipping_fee_delta"] || "65", 10),
-          upperRedSea: parseInt(ctx.settings["shipping_fee_upper"] || "85", 10),
-        });
+        const isWalkIn = Boolean(act.isQuickCashSale) || city === "استلام مباشر";
+        const zoneFee = isWalkIn
+          ? 0
+          : getShippingFeeForCity(city, {
+              cairoGiza: parseInt(ctx.settings["shipping_fee"] || "50", 10),
+              deltaCanal: parseInt(ctx.settings["shipping_fee_delta"] || "65", 10),
+              upperRedSea: parseInt(ctx.settings["shipping_fee_upper"] || "85", 10),
+            });
         const total = Math.max(0, subtotal - discountAmount + shippingCost);
         try {
           const createdOrder = await createOrder(
             adminUser.id,
             total,
             {
-              name: act.customerName,
+              name: customerName,
               phone: cleanPhone,
-              city: act.city,
-              address: act.address,
-              notes: act.notes || "طلب مسجل عبر القائد الذكي AI",
+              city,
+              address,
+              notes: act.notes || "طلب مسجل عبر A2Z AI",
             },
             verifiedItems,
             act.paymentMethod || "cod",
@@ -3230,11 +3605,39 @@ export async function executeApprovedAiProposal(input: {
               paymentReference: "AI-POS",
               itemCosts: costMap,
             },
-            { initialStatus: act.status || "confirmed", clearUserCart: false }
+            { initialStatus: act.status || (isWalkIn ? "delivered" : "confirmed"), clearUserCart: false }
           );
           rollback.createdOrderIds?.push(createdOrder.id);
           appliedCount++;
-          details.push(`تم إنشاء الطلب اليدوي #${createdOrder.id} للعميل «${act.customerName}» (${formatEgpPlain(total)})`);
+          details.push(`تم إنشاء الطلب #${createdOrder.id} للعميل «${customerName}» (${formatEgpPlain(total)}) وخصم المخزون تلقائياً`);
+
+          const digits = cleanPhone.replace(/\D/g, "");
+          const hasRealPhone = digits.length >= 10 && digits !== "01000000000";
+          const waDigits = digits.startsWith("0") && digits.length === 11 ? `2${digits}` : digits;
+          const itemsText = verifiedItems
+            .map((it) => `• ${it.productName} (${it.size}) ×${it.quantity} — ${formatEgpPlain(it.price * it.quantity)}`)
+            .join("\n");
+          const whatsappMessage = `أهلاً ${customerName} 💪\nتم تسجيل وتأكيد طلبك رقم #${createdOrder.id} من *A2Z Nutrition*:\n${itemsText}\n\nالإجمالي: *${formatEgpPlain(total)}*${shippingCost > 0 ? ` (شامل الشحن ${formatEgpPlain(shippingCost)})` : ""}\nالعنوان: ${city} — ${address}\nشكراً لثقتك في A2Z! 🏆`;
+
+          createdOrders.push({
+            orderId: createdOrder.id,
+            customerName,
+            customerPhone: cleanPhone,
+            shippingCity: city,
+            shippingAddress: address,
+            total,
+            subtotal,
+            shippingCost,
+            discountAmount,
+            paymentMethod: act.paymentMethod || "cod",
+            status: act.status || (isWalkIn ? "delivered" : "confirmed"),
+            createdAt: new Date(createdOrder.createdAt).toISOString(),
+            whatsappUrl: hasRealPhone
+              ? `https://wa.me/${waDigits}?text=${encodeURIComponent(whatsappMessage)}`
+              : null,
+            whatsappMessage,
+            items: verifiedItems,
+          });
         } catch (err) {
           await restoreStockForOrder(
             verifiedItems.map((i) => ({
@@ -3246,6 +3649,139 @@ export async function executeApprovedAiProposal(input: {
           );
           throw err;
         }
+      }
+    } else if (act.type === "replace_order_item") {
+      const allOrders = await getAllOrders();
+      const targetOrder = allOrders.find((o) => o.id === act.orderId);
+      const newProd = act.newProductId ? ctx.productsById.get(act.newProductId) : undefined;
+      if (targetOrder && newProd && targetOrder.items.length > 0) {
+        const idxToReplace = act.oldProductId
+          ? targetOrder.items.findIndex((it) => it.productId === act.oldProductId)
+          : 0;
+        const safeIdx = idxToReplace >= 0 ? idxToReplace : 0;
+        const oldItem = targetOrder.items[safeIdx];
+        const newSize = act.newSize || "عبوة واحدة";
+        const newQuantity = Math.max(1, Math.min(50, Math.round(act.newQuantity || oldItem.quantity)));
+        const newUnitPrice =
+          typeof act.customUnitPrice === "number" &&
+          Number.isFinite(act.customUnitPrice) &&
+          act.customUnitPrice > 0
+            ? Math.round(act.customUnitPrice)
+            : getPackUnitPrice(newSize, newProd.price, newProd.allowPackDiscount);
+
+        const nextItems = targetOrder.items.map((it, idx) =>
+          idx === safeIdx
+            ? {
+                productId: newProd.id,
+                quantity: newQuantity,
+                size: newSize,
+                price: newUnitPrice,
+                productName: newProd.name,
+                imageUrl: newProd.imageUrl || "/products/whey-isolate-gold.jpg",
+              }
+            : {
+                productId: it.productId,
+                quantity: it.quantity,
+                size: it.size,
+                price: it.price,
+                productName: it.productName,
+                imageUrl: it.imageUrl,
+              }
+        );
+
+        const nextSubtotal = nextItems.reduce((s, it) => s + it.price * it.quantity, 0);
+        const prevShipping = targetOrder.shippingCost ?? 0;
+        const prevDiscount = targetOrder.discountAmount ?? 0;
+        const nextTotal = Math.max(0, nextSubtotal - prevDiscount + prevShipping);
+
+        const accountingState = await getAccountingState();
+        const nextCostMap: HistoricalItemCostMap = {};
+        nextItems.forEach((it, idx) => {
+          const p = ctx.productsById.get(it.productId);
+          const invEntry = accountingState.inventory[String(it.productId)];
+          const unitCost =
+            typeof invEntry?.costPrice === "number" && Number.isFinite(invEntry.costPrice)
+              ? Math.max(0, Math.round(invEntry.costPrice))
+              : p?.costPrice ?? Math.round(it.price * DEFAULT_COST_RATIO);
+          const unitsPerPack = getPackUnits(it.size);
+          nextCostMap[`${it.productId}:${it.size}`] = { unitCost, unitsPerPack };
+          nextCostMap[`idx:${idx}`] = { unitCost, unitsPerPack };
+        });
+
+        await restoreStockForOrder([
+          {
+            productId: oldItem.productId,
+            quantity: oldItem.quantity,
+            size: oldItem.size,
+            productName: oldItem.productName,
+          },
+        ]);
+        try {
+          await reserveStockForOrder([
+            {
+              productId: newProd.id,
+              quantity: newQuantity,
+              size: newSize,
+              productName: newProd.name,
+            },
+          ]);
+        } catch (err) {
+          await reserveStockForOrder([
+            {
+              productId: oldItem.productId,
+              quantity: oldItem.quantity,
+              size: oldItem.size,
+              productName: oldItem.productName,
+            },
+          ]).catch(() => {});
+          throw err;
+        }
+
+        rollback.replacedOrderItemsBefore?.push({
+          orderId: targetOrder.id,
+          previousTotal: targetOrder.total,
+          previousSubtotal: targetOrder.subtotal ?? targetOrder.total,
+          previousShippingCost: prevShipping,
+          previousActualCourierCost: targetOrder.actualCourierCost,
+          previousDiscountAmount: prevDiscount,
+          previousCouponCode: targetOrder.couponCode ?? null,
+          previousItems: targetOrder.items.map((it) => ({
+            productId: it.productId,
+            quantity: it.quantity,
+            size: it.size,
+            price: it.price,
+            productName: it.productName,
+            imageUrl: it.imageUrl,
+          })),
+          restoredItem: {
+            productId: oldItem.productId,
+            quantity: oldItem.quantity,
+            size: oldItem.size,
+            productName: oldItem.productName,
+          },
+          reservedItem: {
+            productId: newProd.id,
+            quantity: newQuantity,
+            size: newSize,
+            productName: newProd.name,
+          },
+        });
+
+        await replaceOrderItemsAndTotals(targetOrder.id, nextTotal, nextItems, {
+          subtotal: nextSubtotal,
+          shippingCost: prevShipping,
+          actualCourierCost: targetOrder.actualCourierCost ?? prevShipping,
+          discountAmount: prevDiscount,
+          couponCode: targetOrder.couponCode ?? null,
+          paymentReceiptUrl: targetOrder.paymentReceiptUrl ?? null,
+          paymentReference: targetOrder.paymentReference ?? null,
+          itemCosts: nextCostMap,
+        });
+
+        appliedCount++;
+        details.push(
+          `تم استبدال «${oldItem.productName}» بـ «${newProd.name}» في الطلب #${targetOrder.id} وتحديث المخزون والإجمالي (${formatEgpPlain(nextTotal)})`
+        );
       }
     } else if (act.type === "moderate_reviews") {
       const reviewMap = new Map(ctx.recentReviews.map((r) => [r.id, r]));
@@ -3392,6 +3928,7 @@ export async function executeApprovedAiProposal(input: {
     },
     appliedCount,
     details,
+    createdOrders,
   };
 }
 
@@ -3558,6 +4095,25 @@ export async function rollbackAiActionSnapshot(snapshotId: number): Promise<{
   if (Array.isArray(rollback.createdOrderIds)) {
     for (const oid of rollback.createdOrderIds) {
       await updateOrderStatus(oid, "cancelled").catch(() => { });
+    }
+  }
+
+  if (Array.isArray(rollback.replacedOrderItemsBefore)) {
+    for (const rep of rollback.replacedOrderItemsBefore) {
+      await restoreStockForOrder([rep.reservedItem]).catch(() => { });
+      await reserveStockForOrder([rep.restoredItem]).catch(() => { });
+      await replaceOrderItemsAndTotals(
+        rep.orderId,
+        rep.previousTotal,
+        rep.previousItems,
+        {
+          subtotal: rep.previousSubtotal,
+          shippingCost: rep.previousShippingCost,
+          actualCourierCost: rep.previousActualCourierCost ?? rep.previousShippingCost,
+          discountAmount: rep.previousDiscountAmount,
+          couponCode: rep.previousCouponCode ?? null,
+        }
+      ).catch(() => { });
     }
   }
 
