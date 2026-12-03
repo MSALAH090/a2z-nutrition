@@ -127,7 +127,7 @@ export function exportOrdersToCsv(orders: ExportableOrder[], filenamePrefix = "s
 
 export function printOrderInvoice(
   order: ExportableOrder,
-  storeName = "SOLE Nutrition",
+  storeName = "A2Z Nutrition",
   supportPhone = ""
 ): void {
   const win = window.open("", "_blank", "width=840,height=920");

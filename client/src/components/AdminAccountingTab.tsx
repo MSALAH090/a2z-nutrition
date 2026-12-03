@@ -20,6 +20,7 @@ import {
   History,
   Truck,
   X,
+  SlidersHorizontal,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { broadcastStorefrontUpdate } from "@/lib/instantNavigation";
@@ -28,6 +29,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { formatEgp } from "@/components/ProductCard";
 import {
   ARABIC_MONTHS,
@@ -91,6 +99,8 @@ export function AdminAccountingTab({ orders }: { orders?: AccountingOrderInput[]
   const [deliveredOnly, setDeliveredOnly] = useState(false);
   const [savingCount, setSavingCount] = useState(0);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [mobilePeriod, setMobilePeriod] = useState<"daily" | "monthly" | "yearly" | "total">("monthly");
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [resetRecalcCosts, setResetRecalcCosts] = useState(true);
   const [resetClearSuppliers, setResetClearSuppliers] = useState(true);
@@ -555,54 +565,75 @@ export function AdminAccountingTab({ orders }: { orders?: AccountingOrderInput[]
   const maxMonthRev = Math.max(1, ...analytics.monthlyBreakdown.map((m) => m.revenue));
   const isSaving = savingCount > 0;
 
-  return (
-    <div className="space-y-6">
-      {/* Top Executive Header + Live Auto-Save Status + Accounting Mode Switch */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-card p-4">
-        <div>
-          <h2 className="gold-text font-serif text-xl font-extrabold flex items-center gap-2">
-            <Calculator className="size-5 text-primary" />
-            مركز الحسابات، الجرد الدقيق، ورأس المال
-          </h2>
-          <p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">
-            كل تعديل في المخزون أو التكلفة أو المصاريف يُحفظ تلقائياً وفوراً — الشحن مفصول عن صافي الربح والباكات محسوبة بعدد العلب الفعلي
-          </p>
-        </div>
+  const periodCards = [
+    {
+      key: "daily" as const,
+      shortLabel: "اليوم",
+      title: "اليوم (اليومي)",
+      bucket: analytics.daily,
+      badge: "اليوم",
+    },
+    {
+      key: "monthly" as const,
+      shortLabel: "الشهر",
+      title: `الشهر الحالي (${ARABIC_MONTHS[new Date().getMonth()]})`,
+      bucket: analytics.monthly,
+      badge: "شهري",
+    },
+    {
+      key: "yearly" as const,
+      shortLabel: "السنة",
+      title: `السنة الحالية (${new Date().getFullYear()})`,
+      bucket: analytics.yearly,
+      badge: "سنوي",
+    },
+    {
+      key: "total" as const,
+      shortLabel: "الكل",
+      title: deliveredOnly ? "الإجمالي المُسلّم (كاش)" : "الإجمالي الكلي (بدون الملغي)",
+      bucket: analytics.total,
+      badge: "التوتال",
+    },
+  ];
 
+  return (
+    <div className="space-y-4 sm:space-y-5">
+      {/* Compact Top Control Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-primary/20 bg-card/90 p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Live Auto-Save Badge */}
+          {/* Live Auto-Save Pill */}
           <Badge
             variant="outline"
             className={cn(
-              "h-9 px-3 rounded-xl text-xs font-bold gap-1.5",
+              "h-8 px-2.5 rounded-xl text-[11px] font-bold gap-1.5",
               isSaving
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
-                : "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                ? "border-amber-500/40 bg-amber-500/10 text-amber-500"
+                : "border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
             )}
           >
             {isSaving ? (
               <>
-                <RefreshCw className="size-3.5 animate-spin" />
-                جاري الحفظ التلقائي...
+                <RefreshCw className="size-3 animate-spin" />
+                جاري الحفظ...
               </>
             ) : (
               <>
-                <CheckCircle2 className="size-3.5" />
+                <CheckCircle2 className="size-3" />
                 {lastSavedAt
-                  ? `محفوظ تلقائياً (${lastSavedAt.toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit", second: "2-digit" })})`
-                  : "حفظ تلقائي فوري مُفعّل"}
+                  ? `محفوظ (${lastSavedAt.toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })})`
+                  : "حفظ تلقائي فوري"}
               </>
             )}
           </Badge>
 
-          {/* Accounting Mode Switch: All Active vs Realized Delivered Cash */}
-          <div className="flex rounded-xl border border-primary/25 bg-background/70 p-0.5 text-xs font-bold">
+          {/* Accounting Mode Switch */}
+          <div className="flex rounded-xl border border-primary/25 bg-background/70 p-0.5 text-[11px] font-bold">
             <button
               type="button"
               onClick={() => setDeliveredOnly(false)}
               className={cn(
-                "rounded-lg px-2.5 py-1.5 transition-colors",
-                !deliveredOnly ? "gold-gradient" : "text-muted-foreground hover:text-foreground"
+                "rounded-lg px-2.5 py-1 transition-colors",
+                !deliveredOnly ? "btn-luxury-gold" : "text-muted-foreground hover:text-foreground"
               )}
             >
               كل النشط
@@ -611,51 +642,138 @@ export function AdminAccountingTab({ orders }: { orders?: AccountingOrderInput[]
               type="button"
               onClick={() => setDeliveredOnly(true)}
               className={cn(
-                "rounded-lg px-2.5 py-1.5 transition-colors",
-                deliveredOnly ? "gold-gradient" : "text-muted-foreground hover:text-foreground"
+                "rounded-lg px-2.5 py-1 transition-colors",
+                deliveredOnly ? "btn-luxury-gold" : "text-muted-foreground hover:text-foreground"
               )}
             >
-              المُسلّم فقط (كاش)
+              المُسلّم (كاش)
             </button>
           </div>
+        </div>
 
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={exportCsvReport}
-            className="h-9 rounded-xl border-primary/30 text-primary hover:bg-primary/10"
+            className="h-8 rounded-xl border-primary/30 text-xs text-primary hover:bg-primary/10"
           >
-            <Download className="ml-1.5 size-4" />
-            تصدير Excel
+            <Download className="ml-1 size-3.5" />
+            <span className="hidden xs:inline">تصدير Excel</span>
+            <span className="xs:hidden">Excel</span>
           </Button>
 
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setResetDialogOpen(true)}
-            className="h-9 rounded-xl border-destructive/45 bg-destructive/8 text-destructive hover:bg-destructive/15"
+            onClick={() => setSettingsModalOpen(true)}
+            className="h-8 rounded-xl border-border text-xs font-bold"
           >
-            <RotateCcw className="ml-1.5 size-4" />
-            تصفير وإعادة الحساب
+            <SlidersHorizontal className="ml-1.5 size-3.5 text-primary" />
+            رأس المال والتصفير
           </Button>
         </div>
       </div>
 
-      {state.resetAt && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/8 px-4 py-2 text-xs text-primary">
-          <span className="font-semibold">
-            ✨ تم بدء دورة محاسبية جديدة ومحسوبة من الصفر بتاريخ:{" "}
-            <strong className="tabular-price">
-              {new Date(state.resetAt).toLocaleString("ar-EG")}
-            </strong>
-          </span>
-          <span className="text-[11px] text-muted-foreground">
-            المبيعات والأرباح تُحسب من هذا التاريخ فصاعداً فقط
-          </span>
-        </div>
-      )}
+      {/* Primary Segmented Sub-Navigation RIGHT AT THE TOP (Zero scrolling needed!) */}
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+        {[
+          { id: "overview", label: "الأرباح والخسائر", icon: BarChart3 },
+          { id: "inventory", label: `جرد المخزون (${products.length})`, icon: Package },
+          { id: "purchases", label: `الموردين والمشتريات (${purchaseInvoices.length})`, icon: Truck },
+          { id: "ledger", label: `سجل المبيعات (${analytics.orderLedger.length})`, icon: Receipt },
+          { id: "expenses", label: `المصاريف (${state.expenses.length})`, icon: Coins },
+          { id: "audit", label: `حركات الجرد (${movements.length})`, icon: History },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = subView === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSubView(tab.id as typeof subView)}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition-all",
+                active
+                  ? "btn-luxury-gold shadow-sm"
+                  : "border border-border/80 bg-card text-muted-foreground hover:text-foreground hover:border-primary/35"
+              )}
+            >
+              <Icon className="size-3.5 shrink-0" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Accounting Settings & Opening Capital Modal (Replaces heavy top banner) */}
+      <Dialog open={settingsModalOpen} onOpenChange={setSettingsModalOpen}>
+        <DialogContent className="max-w-md" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-lg flex items-center gap-2">
+              <SlidersHorizontal className="size-4 text-primary" />
+              إعدادات رأس المال والدورة المحاسبية
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              ضبط الرصيد الافتتاحي للخزنة أو بدء دورة محاسبية جديدة من الصفر
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5 rounded-xl border border-primary/25 bg-primary/5 p-3.5">
+              <label className="block text-xs font-bold text-primary">
+                الرصيد الافتتاحي للخزنة (ج.م)
+              </label>
+              <p className="text-[11px] text-muted-foreground">
+                السيولة النقدية المنفصلة عن قيمة البضاعة بالمخزن (تُضاف عليها المبيعات تلقائياً).
+              </p>
+              <Input
+                type="number"
+                min={0}
+                value={state.openingCapital}
+                onChange={(e) => handleOpeningCapitalChange(e.target.value)}
+                onBlur={flushCapitalImmediate}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") flushCapitalImmediate();
+                }}
+                className="h-10 rounded-xl bg-background text-sm font-bold tabular-price mt-1"
+                placeholder="0"
+              />
+            </div>
+
+            {state.resetAt && (
+              <div className="rounded-xl border border-primary/25 bg-background/70 p-3 text-xs">
+                <p className="font-bold text-primary">الدورة المحاسبية الحالية بدأت في:</p>
+                <p className="text-muted-foreground mt-0.5 tabular-price">
+                  {new Date(state.resetAt).toLocaleString("ar-EG")}
+                </p>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3.5 space-y-2">
+              <p className="text-xs font-bold text-destructive">منطقة التصفير</p>
+              <p className="text-[11px] text-muted-foreground">
+                تصفير المصاريف والأرباح السابقة وبدء حسابات جديدة من اللحظة الحالية.
+              </p>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => {
+                  setSettingsModalOpen(false);
+                  setResetDialogOpen(true);
+                }}
+                className="w-full rounded-xl text-xs font-bold"
+              >
+                <RotateCcw className="ml-1.5 size-3.5" />
+                تصفير وإعادة الحساب من الصفر
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Confirmation Modal for Full Accounting Reset & Catalog Recalculation */}
       {resetDialogOpen && (
@@ -668,7 +786,7 @@ export function AdminAccountingTab({ orders }: { orders?: AccountingOrderInput[]
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-2xl border border-primary/35 bg-card p-5 sm:p-6 shadow-2xl space-y-4"
+            className="w-full max-w-lg rounded-2xl border border-primary/35 bg-card p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -711,7 +829,7 @@ export function AdminAccountingTab({ orders }: { orders?: AccountingOrderInput[]
               </div>
               <div>
                 <p className="text-[10.5px] text-muted-foreground">القيمة البيعية</p>
-                <p className="tabular-price mt-0.5 text-base font-extrabold text-emerald-400">
+                <p className="tabular-price mt-0.5 text-base font-extrabold text-emerald-500">
                   {formatEgp(analytics.inventoryRetailValue)}
                 </p>
               </div>
@@ -754,7 +872,7 @@ export function AdminAccountingTab({ orders }: { orders?: AccountingOrderInput[]
 
               <div className="rounded-xl border border-border bg-background/50 p-3 space-y-1.5">
                 <label className="block text-xs font-bold text-foreground">
-                  السيولة النقدية الافتتاحية في الخزنة (ج.م) — منفصلة عن قيمة البضاعة:
+                  السيولة النقدية الافتتاحية في الخزنة (ج.م):
                 </label>
                 <Input
                   type="number"
@@ -766,17 +884,17 @@ export function AdminAccountingTab({ orders }: { orders?: AccountingOrderInput[]
                   className="h-9 text-sm font-bold"
                 />
                 <p className="text-[10.5px] text-muted-foreground">
-                  اتركه 0 ليصبح إجمالي رأس المال = قيمة المخزون الحالي من المنتجات فقط بدون تكرار.
+                  اتركه 0 ليصبح إجمالي رأس المال = قيمة المخزون الحالي من المنتجات فقط.
                 </p>
               </div>
             </div>
 
-            <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[11.5px] text-amber-200 leading-relaxed">
+            <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[11.5px] text-amber-500 leading-relaxed">
               <strong className="flex items-center gap-1.5 font-extrabold mb-0.5">
                 <AlertTriangle className="size-4 shrink-0" />
                 ماذا سيحدث عند التأكيد؟
               </strong>
-              سيتم تصفير كل المصاريف وحركات الجرد السابقة، وحساب كل المنتجات الموجودة حالياً كرصيد افتتاحي جديد، وبدء حساب المبيعات والأرباح من هذه اللحظة (الطلبات التجريبية السابقة لن تؤثر على الأرباح الجديدة).
+              سيتم تصفير كل المصاريف وحركات الجرد السابقة، وحساب كل المنتجات الموجودة كرصيد افتتاحي جديد، وبدء حساب المبيعات والأرباح من هذه اللحظة.
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-1">
@@ -799,12 +917,12 @@ export function AdminAccountingTab({ orders }: { orders?: AccountingOrderInput[]
                 {resetAccountingMutation.isPending ? (
                   <>
                     <RefreshCw className="ml-1.5 size-4 animate-spin" />
-                    جاري التصفير وإعادة الحساب...
+                    جاري التصفير...
                   </>
                 ) : (
                   <>
                     <RotateCcw className="ml-1.5 size-4" />
-                    تأكيد التصفير والبدء من الصفر ✓
+                    تأكيد التصفير ✓
                   </>
                 )}
               </Button>
@@ -813,255 +931,242 @@ export function AdminAccountingTab({ orders }: { orders?: AccountingOrderInput[]
         </div>
       )}
 
-      {/* Period Profit & Sales KPI Cards: Daily / Monthly / Yearly / All-Time */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          {
-            title: "اليوم (اليومي)",
-            bucket: analytics.daily,
-            badge: "اليوم",
-          },
-          {
-            title: `الشهر الحالي (${ARABIC_MONTHS[new Date().getMonth()]})`,
-            bucket: analytics.monthly,
-            badge: "شهري",
-          },
-          {
-            title: `السنة الحالية (${new Date().getFullYear()})`,
-            bucket: analytics.yearly,
-            badge: "سنوي",
-          },
-          {
-            title: deliveredOnly ? "الإجمالي المُسلّم (كاش)" : "الإجمالي الكلي (بدون الملغي)",
-            bucket: analytics.total,
-            badge: "التوتال",
-          },
-        ].map(({ title, bucket, badge }) => (
-          <Card key={title} className="border-primary/20 bg-card">
-            <CardContent className="p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-muted-foreground">{title}</span>
-                <Badge variant="outline" className="border-primary/35 text-primary text-[10px]">
-                  {badge}
-                </Badge>
-              </div>
-              <div>
-                <p className="text-[11px] text-muted-foreground">صافي الربح الحقيقي (بعد التكلفة والمصاريف)</p>
-                <p
-                  className={cn(
-                    "tabular-price font-serif text-2xl font-extrabold",
-                    bucket.netProfit >= 0 ? "gold-text" : "text-destructive"
-                  )}
-                >
-                  {formatEgp(bucket.netProfit)}
-                </p>
-              </div>
-              <div className="space-y-1 border-t border-primary/10 pt-2 text-[11px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">صافي مبيعات المنتجات:</span>
-                  <span className="tabular-price font-bold text-foreground">{formatEgp(bucket.productRevenue)}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">تكلفة البضاعة (COGS):</span>
-                  <span className="tabular-price font-semibold text-muted-foreground">-{formatEgp(bucket.cogs)}</span>
-                </div>
-                {bucket.shippingSubsidy > 0 && (
-                  <div className="flex items-center justify-between text-amber-400">
-                    <span>شحن مجاني متحمّل (للمندوب):</span>
-                    <span className="tabular-price font-semibold">-{formatEgp(bucket.shippingSubsidy)}</span>
-                  </div>
-                )}
-                {bucket.expenses > 0 && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">مصاريف تشغيلية:</span>
-                    <span className="tabular-price font-semibold text-destructive">-{formatEgp(bucket.expenses)}</span>
-                  </div>
-                )}
-                {bucket.shippingCollected > 0 && (
-                  <div className="flex items-center justify-between text-sky-400/90">
-                    <span className="inline-flex items-center gap-1">
-                      <Truck className="size-3" />
-                      شحن محصّل (خارج الربح):
-                    </span>
-                    <span className="tabular-price font-semibold">{formatEgp(bucket.shippingCollected)}</span>
-                  </div>
-                )}
-              </div>
-              <p className="text-[11px] text-muted-foreground pt-0.5">
-                {bucket.orders} طلب • {bucket.units} علبة فعلية
-              </p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Realized vs Pipeline Cash Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="flex items-center justify-between rounded-2xl border border-emerald-500/30 bg-emerald-500/8 px-4 py-3 text-xs sm:text-sm">
-          <div>
-            <p className="font-bold text-emerald-400">مبيعات مُسلّمة ومحصّلة فعلياً ({analytics.realized.orders} طلب)</p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">
-              إيراد منتجات: {formatEgp(analytics.realized.revenue)} • صافي ربح بعد المصاريف:{" "}
-              <strong className={analytics.realized.netAfterExpenses >= 0 ? "text-emerald-400" : "text-destructive"}>
-                {formatEgp(analytics.realized.netAfterExpenses)}
-              </strong>
-            </p>
-          </div>
-          <span className="font-serif text-lg font-extrabold text-emerald-400 tabular-price shrink-0">
-            {formatEgp(analytics.realized.profit)}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between rounded-2xl border border-amber-500/30 bg-amber-500/8 px-4 py-3 text-xs sm:text-sm">
-          <div>
-            <p className="font-bold text-amber-400">طلبات جارية / قيد الشحن ({analytics.pipeline.orders} طلب)</p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">
-              إيراد منتظر تحصيله: {formatEgp(analytics.pipeline.revenue)} (يتحول لكاش عند التوصيل)
-            </p>
-          </div>
-          <span className="font-serif text-lg font-extrabold text-amber-400 tabular-price shrink-0">
-            +{formatEgp(analytics.pipeline.profit)}
-          </span>
-        </div>
-      </div>
-
-      {/* Capital & Inventory Valuation Banner */}
-      <div className="luxury-hero-card rounded-2xl p-5">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5 items-center">
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <Wallet className="size-3.5 text-primary" />
-              صافي قيمة المشروع (حقوق الملكية)
-            </p>
-            <p
-              className={cn(
-                "tabular-price font-serif text-2xl font-extrabold",
-                analytics.totalBusinessCapital >= 0 ? "gold-text" : "text-destructive"
-              )}
-            >
-              {formatEgp(analytics.totalBusinessCapital)}
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              سيولة الخزنة الآن: <strong className="text-foreground tabular-price">{formatEgp(analytics.cashBalance)}</strong> + بضاعة بالتكلفة
-            </p>
-            {analytics.returnedOrdersCount > 0 && (
-              <p className="text-[11px] text-destructive font-semibold">
-                مرتجعات بعد الشحن: {analytics.returnedOrdersCount} طلب (خسارة شحن: -{formatEgp(analytics.totalReturnCourierLoss)})
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <Coins className="size-3.5 text-primary" />
-              رأس مال البضاعة بالمخزن
-            </p>
-            <p className="tabular-price font-serif text-xl font-extrabold text-foreground">
-              {formatEgp(analytics.inventoryCostCapital)}
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              القيمة البيعية: {formatEgp(analytics.inventoryRetailValue)}
-            </p>
-            {analytics.capitalGrowth.addedStockCapital > 0 && (
-              <p className="text-[10.5px] font-bold text-emerald-400">
-                +{formatEgp(analytics.capitalGrowth.addedStockCapital)} زيادة بضاعة مُضافة لرأس المال
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <TrendingUp className="size-3.5 text-emerald-400" />
-              الربح المتوقع من المخزون
-            </p>
-            <p className="tabular-price font-serif text-xl font-extrabold text-emerald-400">
-              {formatEgp(analytics.expectedInventoryProfit)}
-            </p>
-            <p className="text-[11px] text-muted-foreground">عند بيع كامل العلب المتبقية</p>
-          </div>
-
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <Package className="size-3.5 text-primary" />
-              إجمالي الأصناف والعلب بالمخزن
-            </p>
-            <p className="tabular-price font-serif text-xl font-extrabold text-foreground">
-              {analytics.totalBoxesInStock} علبة{" "}
-              <span className="text-xs font-bold text-primary">({products.length} صنف)</span>
-            </p>
-            {(analytics.capitalGrowth.addedProductsCount > 0 || analytics.capitalGrowth.addedUnitsCount > 0) && (
-              <p className="text-[10.5px] font-bold text-emerald-400">
-                {analytics.capitalGrowth.addedProductsCount > 0
-                  ? `+${analytics.capitalGrowth.addedProductsCount} منتج جديد • `
-                  : ""}
-                +{analytics.capitalGrowth.addedUnitsCount} علبة مضافة عن السابق
-              </p>
-            )}
-            {analytics.outOfStockCount > 0 || analytics.lowStockCount > 0 ? (
-              <p className="text-[11px] text-amber-400 flex items-center gap-1">
-                <AlertTriangle className="size-3" />
-                {analytics.outOfStockCount > 0 ? `${analytics.outOfStockCount} نافد • ` : ""}
-                {analytics.lowStockCount} أوشك على النفاد
-              </p>
-            ) : (
-              <p className="text-[11px] text-emerald-400">كل الأصناف متوفرة بشكل ممتاز</p>
-            )}
-          </div>
-
-          <div className="space-y-1.5 rounded-xl border border-primary/25 bg-background/60 p-3">
-            <label className="block text-[11px] font-bold text-primary">
-              رصيد افتتاحي للخزنة (تُضاف عليه المبيعات تلقائياً)
-            </label>
-            <Input
-              type="number"
-              min={0}
-              value={state.openingCapital}
-              onChange={(e) => handleOpeningCapitalChange(e.target.value)}
-              onBlur={flushCapitalImmediate}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") flushCapitalImmediate();
-              }}
-              className="h-9 rounded-lg bg-background text-sm font-bold tabular-price"
-              placeholder="0"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Sub-Navigation Pills */}
-      <div className="flex flex-wrap items-center gap-2">
-        {[
-          { id: "overview", label: "تحليل الطلب والأرباح", icon: BarChart3 },
-          { id: "inventory", label: `جرد المخزون والتكلفة (${products.length} صنف)`, icon: Package },
-          { id: "purchases", label: `الموردين والمشتريات والصلاحية (${purchaseInvoices.length})`, icon: Truck },
-          { id: "audit", label: `سجل حركات الجرد (${movements.length})`, icon: History },
-          { id: "ledger", label: `سجل المبيعات والأرباح (${analytics.orderLedger.length})`, icon: Receipt },
-          { id: "expenses", label: `المصاريف التشغيلية (${state.expenses.length})`, icon: Coins },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const active = subView === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSubView(tab.id as typeof subView)}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-colors",
-                active
-                  ? "gold-gradient"
-                  : "border border-primary/20 bg-card text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <Icon className="size-4" />
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* SUBVIEW 1: Overview */}
+      {/* SUBVIEW 1: P&L, Capital & Demand Overview */}
       {subView === "overview" && (
         <div className="space-y-5">
+          {/* Compact 4-Metric Capital Strip (2x2 Mobile, 4-Col Desktop) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            <Card className="rounded-2xl border-primary/25 bg-gradient-to-br from-primary/10 via-card to-card">
+              <CardContent className="p-3.5 sm:p-4 space-y-1">
+                <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                  <Wallet className="size-3.5 text-primary shrink-0" />
+                  صافي قيمة المشروع
+                </p>
+                <p
+                  className={cn(
+                    "tabular-price font-serif text-lg sm:text-xl font-extrabold",
+                    analytics.totalBusinessCapital >= 0 ? "gold-text" : "text-destructive"
+                  )}
+                >
+                  {formatEgp(analytics.totalBusinessCapital)}
+                </p>
+                <p className="text-[10.5px] text-muted-foreground">
+                  سيولة الخزنة: <strong className="text-foreground">{formatEgp(analytics.cashBalance)}</strong>
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-2xl border-border/80 bg-card">
+              <CardContent className="p-3.5 sm:p-4 space-y-1">
+                <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                  <Coins className="size-3.5 text-primary shrink-0" />
+                  رأس مال البضاعة
+                </p>
+                <p className="tabular-price font-serif text-lg sm:text-xl font-extrabold">
+                  {formatEgp(analytics.inventoryCostCapital)}
+                </p>
+                <p className="text-[10.5px] text-muted-foreground">
+                  البيعية: {formatEgp(analytics.inventoryRetailValue)}
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-2xl border-emerald-500/25 bg-card">
+              <CardContent className="p-3.5 sm:p-4 space-y-1">
+                <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                  <TrendingUp className="size-3.5 text-emerald-500 shrink-0" />
+                  الربح المتوقع بالمخزن
+                </p>
+                <p className="tabular-price font-serif text-lg sm:text-xl font-extrabold text-emerald-500">
+                  {formatEgp(analytics.expectedInventoryProfit)}
+                </p>
+                <p className="text-[10.5px] text-muted-foreground">
+                  عند بيع كل العلب المتبقية
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-2xl border-border/80 bg-card">
+              <CardContent className="p-3.5 sm:p-4 space-y-1">
+                <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                  <Package className="size-3.5 text-primary shrink-0" />
+                  الأصناف والعلب
+                </p>
+                <p className="tabular-price font-serif text-lg sm:text-xl font-extrabold">
+                  {analytics.totalBoxesInStock}{" "}
+                  <span className="text-xs font-bold text-primary">({products.length} صنف)</span>
+                </p>
+                <p className="text-[10.5px] text-muted-foreground">
+                  {analytics.outOfStockCount > 0 || analytics.lowStockCount > 0
+                    ? `${analytics.outOfStockCount} نافد • ${analytics.lowStockCount} منخفض`
+                    : "المخزون بحالة ممتازة"}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Mobile Period Switcher (Shows 1 Clean Card at a Time on Phone) */}
+          <div className="sm:hidden space-y-2.5">
+            <div className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-muted/40 p-1">
+              {periodCards.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => setMobilePeriod(p.key)}
+                  className={cn(
+                    "rounded-lg py-1.5 text-xs font-bold transition-all",
+                    mobilePeriod === p.key
+                      ? "bg-card text-primary shadow-sm border border-primary/30"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {p.shortLabel}
+                </button>
+              ))}
+            </div>
+            {periodCards
+              .filter((p) => p.key === mobilePeriod)
+              .map(({ title, bucket, badge }) => (
+                <Card key={title} className="rounded-2xl border-primary/25 bg-card">
+                  <CardContent className="p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-muted-foreground">{title}</span>
+                      <Badge variant="outline" className="border-primary/35 text-primary text-[10px]">
+                        {badge}
+                      </Badge>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-muted-foreground">صافي الربح الحقيقي</p>
+                      <p
+                        className={cn(
+                          "tabular-price font-serif text-2xl font-extrabold",
+                          bucket.netProfit >= 0 ? "gold-text" : "text-destructive"
+                        )}
+                      >
+                        {formatEgp(bucket.netProfit)}
+                      </p>
+                    </div>
+                    <div className="space-y-1 border-t border-border/60 pt-2 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground">مبيعات المنتجات:</span>
+                        <span className="tabular-price font-bold">{formatEgp(bucket.productRevenue)}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground">تكلفة البضاعة (COGS):</span>
+                        <span className="tabular-price font-semibold text-muted-foreground">-{formatEgp(bucket.cogs)}</span>
+                      </div>
+                      {bucket.shippingSubsidy > 0 && (
+                        <div className="flex items-center justify-between text-amber-500">
+                          <span>شحن مجاني متحمّل:</span>
+                          <span className="tabular-price font-semibold">-{formatEgp(bucket.shippingSubsidy)}</span>
+                        </div>
+                      )}
+                      {bucket.expenses > 0 && (
+                        <div className="flex items-center justify-between text-destructive">
+                          <span>مصاريف تشغيلية:</span>
+                          <span className="tabular-price font-semibold">-{formatEgp(bucket.expenses)}</span>
+                        </div>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground pt-0.5">
+                      {bucket.orders} طلب • {bucket.units} علبة فعلية
+                    </p>
+                  </CardContent>
+                </Card>
+              ))}
+          </div>
+
+          {/* Desktop 4-Column Period P&L Grid */}
+          <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {periodCards.map(({ title, bucket, badge }) => (
+              <Card key={title} className="rounded-2xl border-primary/20 bg-card">
+                <CardContent className="p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-muted-foreground">{title}</span>
+                    <Badge variant="outline" className="border-primary/35 text-primary text-[10px]">
+                      {badge}
+                    </Badge>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">صافي الربح الحقيقي</p>
+                    <p
+                      className={cn(
+                        "tabular-price font-serif text-2xl font-extrabold",
+                        bucket.netProfit >= 0 ? "gold-text" : "text-destructive"
+                      )}
+                    >
+                      {formatEgp(bucket.netProfit)}
+                    </p>
+                  </div>
+                  <div className="space-y-1 border-t border-primary/10 pt-2 text-[11px]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">صافي مبيعات المنتجات:</span>
+                      <span className="tabular-price font-bold text-foreground">{formatEgp(bucket.productRevenue)}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">تكلفة البضاعة (COGS):</span>
+                      <span className="tabular-price font-semibold text-muted-foreground">-{formatEgp(bucket.cogs)}</span>
+                    </div>
+                    {bucket.shippingSubsidy > 0 && (
+                      <div className="flex items-center justify-between text-amber-500">
+                        <span>شحن مجاني متحمّل:</span>
+                        <span className="tabular-price font-semibold">-{formatEgp(bucket.shippingSubsidy)}</span>
+                      </div>
+                    )}
+                    {bucket.expenses > 0 && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground">مصاريف تشغيلية:</span>
+                        <span className="tabular-price font-semibold text-destructive">-{formatEgp(bucket.expenses)}</span>
+                      </div>
+                    )}
+                    {bucket.shippingCollected > 0 && (
+                      <div className="flex items-center justify-between text-sky-400">
+                        <span className="inline-flex items-center gap-1">
+                          <Truck className="size-3" />
+                          شحن محصّل:
+                        </span>
+                        <span className="tabular-price font-semibold">{formatEgp(bucket.shippingCollected)}</span>
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground pt-0.5">
+                    {bucket.orders} طلب • {bucket.units} علبة فعلية
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Realized vs Pipeline Cash Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/8 px-4 py-3 text-xs sm:text-sm">
+              <div className="min-w-0">
+                <p className="font-bold text-emerald-500">مبيعات مُسلّمة ومحصّلة ({analytics.realized.orders} طلب)</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  إيراد: {formatEgp(analytics.realized.revenue)} • صافي بعد المصاريف:{" "}
+                  <strong className={analytics.realized.netAfterExpenses >= 0 ? "text-emerald-500" : "text-destructive"}>
+                    {formatEgp(analytics.realized.netAfterExpenses)}
+                  </strong>
+                </p>
+              </div>
+              <span className="font-serif text-base sm:text-lg font-extrabold text-emerald-500 tabular-price shrink-0">
+                {formatEgp(analytics.realized.profit)}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/8 px-4 py-3 text-xs sm:text-sm">
+              <div className="min-w-0">
+                <p className="font-bold text-amber-500">طلبات جارية / قيد الشحن ({analytics.pipeline.orders} طلب)</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  إيراد منتظر تحصيله: {formatEgp(analytics.pipeline.revenue)}
+                </p>
+              </div>
+              <span className="font-serif text-base sm:text-lg font-extrabold text-amber-500 tabular-price shrink-0">
+                +{formatEgp(analytics.pipeline.profit)}
+              </span>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Card className="border-primary/20">
               <CardContent className="p-5 space-y-3">

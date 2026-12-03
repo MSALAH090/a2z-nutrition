@@ -89,49 +89,49 @@ export function AdminCustomersTab() {
   }, [filtered, safePage]);
 
   return (
-    <div className="space-y-6" dir="rtl">
+    <div className="space-y-4 sm:space-y-5" dir="rtl">
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="border-primary/25 bg-primary/5">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <Card className="rounded-2xl border-primary/25 bg-primary/5">
+          <CardContent className="p-3.5 sm:p-4">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-muted-foreground">
               <span>إجمالي العملاء</span>
               <Users className="size-4 text-primary" />
             </div>
-            <p className="mt-1 font-serif text-2xl font-extrabold text-primary tabular-price">
+            <p className="mt-1 font-serif text-xl sm:text-2xl font-extrabold text-primary tabular-price">
               {stats.total}
             </p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>العملاء المتكررون (VIP)</span>
+        <Card className="rounded-2xl border-border/80">
+          <CardContent className="p-3.5 sm:p-4">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-muted-foreground">
+              <span>عملاء VIP المتكررون</span>
               <Crown className="size-4 text-primary" />
             </div>
-            <p className="mt-1 font-serif text-2xl font-extrabold tabular-price">
+            <p className="mt-1 font-serif text-xl sm:text-2xl font-extrabold tabular-price">
               {stats.repeat}
             </p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>إجمالي إنفاق العملاء</span>
+        <Card className="rounded-2xl border-border/80">
+          <CardContent className="p-3.5 sm:p-4">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-muted-foreground">
+              <span>إجمالي الإنفاق</span>
               <ShoppingBag className="size-4 text-emerald-500" />
             </div>
-            <p className="mt-1 font-serif text-2xl font-extrabold text-emerald-500 tabular-price">
+            <p className="mt-1 font-serif text-xl sm:text-2xl font-extrabold text-emerald-500 tabular-price">
               {formatEgp(stats.totalLtv)}
             </p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <Card className="rounded-2xl border-border/80">
+          <CardContent className="p-3.5 sm:p-4">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-muted-foreground">
               <span>أرقام محظورة</span>
               <Ban className="size-4 text-destructive" />
             </div>
-            <p className="mt-1 font-serif text-2xl font-extrabold text-destructive tabular-price">
+            <p className="mt-1 font-serif text-xl sm:text-2xl font-extrabold text-destructive tabular-price">
               {stats.blocked}
             </p>
           </CardContent>
@@ -139,35 +139,37 @@ export function AdminCustomersTab() {
       </div>
 
       {/* Search & Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-[220px] max-w-md">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="relative flex-1">
           <Search className="absolute right-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="ابحث بالاسم، رقم الموبايل، المحافظة، أو الملاحظات..."
-            className="pr-9"
+            className="pr-9 h-10 rounded-xl bg-card"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {[
             { id: "all", label: `الكل (${stats.total})` },
             { id: "repeat", label: `متكررين (${stats.repeat})` },
             { id: "blocked", label: `محظورين (${stats.blocked})` },
           ].map((tab) => (
-            <Button
+            <button
               key={tab.id}
-              size="sm"
-              variant={filterMode === tab.id ? "default" : "outline"}
-              className="rounded-full text-xs"
+              type="button"
               onClick={() => setFilterMode(tab.id as "all" | "repeat" | "blocked")}
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-bold shrink-0 transition-all ${
+                filterMode === tab.id
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-foreground/80 hover:border-primary/40"
+              }`}
             >
               {tab.label}
-            </Button>
+            </button>
           ))}
-          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-            <RefreshCw className={`ml-1.5 size-3.5 ${isFetching ? "animate-spin" : ""}`} />
-            تحديث
+          <Button variant="outline" size="icon" className="size-9 rounded-xl shrink-0" onClick={() => refetch()} disabled={isFetching} title="تحديث">
+            <RefreshCw className={`size-3.5 ${isFetching ? "animate-spin" : ""}`} />
           </Button>
         </div>
       </div>
@@ -276,7 +278,7 @@ export function AdminCustomersTab() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <a
                         href={`https://wa.me/${waPhone}?text=${encodeURIComponent(
-                          `أهلاً ${customer.name}، تحياتنا من SOLE Nutrition!`
+                          `أهلاً ${customer.name}، تحياتنا من A2Z Nutrition!`
                         )}`}
                         target="_blank"
                         rel="noreferrer"

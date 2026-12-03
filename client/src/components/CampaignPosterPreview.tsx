@@ -276,7 +276,7 @@ export function CampaignPosterPreview({
       const entry: PosterHistoryEntry = {
         poster: rendered,
         source: "studio",
-        engineLabel: `استوديو SOLE • ${rendered.conceptNameAr}`,
+        engineLabel: `استوديو A2Z • ${rendered.conceptNameAr}`,
       };
       aiPosterCache.set(cacheKey, entry);
       applyEntry(entry, true);
@@ -294,7 +294,7 @@ export function CampaignPosterPreview({
         const entry: PosterHistoryEntry = {
           poster: rendered,
           source: "studio",
-          engineLabel: `استوديو SOLE • ${rendered.conceptNameAr}`,
+          engineLabel: `استوديو A2Z • ${rendered.conceptNameAr}`,
         };
         aiPosterCache.set(cacheKey, entry);
         applyEntry(entry, true);

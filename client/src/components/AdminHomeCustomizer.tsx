@@ -65,6 +65,7 @@ export function AdminHomeCustomizer() {
 
   const [config, setConfig] = useState<HomeLayoutConfig>(DEFAULT_CONFIG);
   const [initialized, setInitialized] = useState(false);
+  const [homeSection, setHomeSection] = useState<"hero" | "products" | "campaign">("hero");
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [pendingCampaignPoster, setPendingCampaignPoster] = useState<{
@@ -264,17 +265,19 @@ export function AdminHomeCustomizer() {
   const storeOnlyCount = config.hiddenFromHomeIds.length;
 
   return (
-    <div className="space-y-6">
-      {/* Top Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-card p-4">
-        <div>
-          <h2 className="gold-text font-serif text-xl font-extrabold flex items-center gap-2">
-            <LayoutTemplate className="size-5 text-primary" />
-            تخصيص الشاشة الرئيسية والمتجر
-          </h2>
-          <p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">
-            تحكم بالكامل في المنتج الرئيسي، الأقسام الظاهرة، وما يظهر في الشاشة الرئيسية مقابل المتجر فقط
-          </p>
+    <div className="space-y-4 sm:space-y-5">
+      {/* Compact Top Control Bar + 3-Tab Segmented Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-primary/20 bg-card/90 p-3 sm:p-4">
+        <div className="flex items-center gap-2">
+          {isCampaignCurrentlyActive(config.campaign) ? (
+            <Badge className="bg-emerald-500/15 text-emerald-500 border border-emerald-500/35 text-[11px]">
+              حملة نشطة: {CAMPAIGN_THEME_META[config.campaign!.theme].labelAr}
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="text-[11px] text-muted-foreground">
+              الهوية الذهبية الأصلية لـ A2Z
+            </Badge>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -284,40 +287,69 @@ export function AdminHomeCustomizer() {
             size="sm"
             onClick={handleReset}
             disabled={saveMutation.isPending}
-            className="rounded-xl border-primary/25"
+            className="h-9 rounded-xl border-primary/25 text-xs"
           >
-            <RotateCcw className="ml-1.5 size-4" />
-            الوضع الافتراضي
+            <RotateCcw className="ml-1.5 size-3.5" />
+            الافتراضي
           </Button>
           <button
             type="button"
             onClick={handleSave}
             disabled={saveMutation.isPending}
-            className="btn-luxury-gold inline-flex h-9 items-center gap-1.5 rounded-xl px-5 text-sm disabled:opacity-60"
+            className="btn-luxury-gold inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs sm:text-sm font-extrabold disabled:opacity-60"
           >
-            <Save className="size-4" />
-            <span>{saveMutation.isPending ? "جاري الحفظ..." : "حفظ التخصيص فوراً"}</span>
+            <Save className="size-3.5" />
+            <span>{saveMutation.isPending ? "جاري الحفظ..." : "حفظ فوري"}</span>
           </button>
         </div>
       </div>
 
-      {/* 0. Phase 3 — Visual Seasonal Campaign Designer & Live Preview */}
-      <Card className="border-primary/30 bg-gradient-to-l from-primary/8 via-card to-card overflow-hidden">
-        <CardContent className="p-5 space-y-4">
+      {/* 3 Clean Sub-Tabs */}
+      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-primary/20 bg-card/90 p-1.5">
+        {[
+          { id: "hero" as const, label: "الهيرو والأقسام", icon: Crown },
+          { id: "products" as const, label: "توزيع المنتجات", icon: Store },
+          { id: "campaign" as const, label: "حملات الواجهة", icon: Flame },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = homeSection === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setHomeSection(tab.id)}
+              className={cn(
+                "flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs font-extrabold transition-all",
+                active
+                  ? "btn-luxury-gold shadow-sm"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+              )}
+            >
+              <Icon className="size-3.5 shrink-0" />
+              <span className="truncate">{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 3: Visual Seasonal Campaign Designer & Live Preview */}
+      {homeSection === "campaign" && (
+      <Card className="rounded-2xl border-primary/30 bg-gradient-to-l from-primary/8 via-card to-card overflow-hidden">
+        <CardContent className="p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="font-serif text-base sm:text-lg font-extrabold text-primary flex items-center gap-2">
                 <Flame className="size-4" />
-                استوديو تصميم حملات الواجهة بالذكاء الاصطناعي (Black Friday / رمضان / فلاش سيل)
+                استوديو تصميم حملات الواجهة (Black Friday / رمضان / فلاش سيل)
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
-                الذكاء الاصطناعي يبتكر صورة إعلانية فاخرة بنفس لغة تصميم SOLE تظهر مكان العلبة الدوّارة 360° — بدون أي شرائط زحمة، وترجع تلقائياً للأصل بانتهاء المدة
+                صورة إعلانية فاخرة بنفس لغة تصميم A2Z تظهر مكان العلبة الدوّارة 360° وترجع تلقائياً للأصل بانتهاء المدة
               </p>
             </div>
             <div className="flex items-center gap-2">
               {isCampaignCurrentlyActive(config.campaign) ? (
                 <>
-                  <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px]">
+                  <Badge className="bg-emerald-500/20 text-emerald-500 border border-emerald-500/40 text-[11px]">
                     حملة نشطة الآن: {CAMPAIGN_THEME_META[config.campaign!.theme].labelAr}
                   </Badge>
                   <Button
@@ -327,7 +359,7 @@ export function AdminHomeCustomizer() {
                     onClick={() =>
                       commitConfig(
                         { ...config, campaign: null },
-                        "تم إنهاء الحملة وإرجاع الواجهة الرئيسية لتصميم SOLE الأصلي!"
+                        "تم إنهاء الحملة وإرجاع الواجهة الرئيسية لتصميم A2Z الأصلي!"
                       )
                     }
                     className="h-8 rounded-xl border-destructive/40 text-xs text-destructive hover:bg-destructive/10"
@@ -547,8 +579,10 @@ export function AdminHomeCustomizer() {
           )}
         </CardContent>
       </Card>
+      )}
 
-      {/* 1. Hero Featured Product + Section Toggles */}
+      {/* TAB 1: Hero Featured Product + Section Toggles */}
+      {homeSection === "hero" && (
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Hero Product Preview */}
         <Card className="border-primary/20">
@@ -653,9 +687,11 @@ export function AdminHomeCustomizer() {
           </CardContent>
         </Card>
       </div>
+      )}
 
-      {/* 2. Per-Product Home vs Store-Only Manager */}
-      <Card className="border-primary/20">
+      {/* TAB 2: Per-Product Home vs Store-Only Manager */}
+      {homeSection === "products" && (
+      <Card className="rounded-2xl border-primary/20">
         <CardContent className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -847,6 +883,7 @@ export function AdminHomeCustomizer() {
           </div>
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }
