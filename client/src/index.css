@@ -54,18 +54,34 @@
   --popover: #ffffff;
   --popover-foreground: #14110b;
   --primary: #ad7e14;
+  --primary-rgb: 173, 126, 20;
   --primary-foreground: #ffffff;
+  --primary-foreground-rgb: 255, 255, 255;
+  --background-rgb: 250, 247, 241;
+  --foreground-rgb: 20, 17, 11;
+  --card-rgb: 255, 255, 255;
   --secondary: #f3ede0;
+  --secondary-rgb: 243, 237, 224;
   --secondary-foreground: #362c1b;
   --muted: #efe8da;
+  --muted-rgb: 239, 232, 218;
   --muted-foreground: #685c48;
+  --muted-foreground-rgb: 104, 92, 72;
   --accent: #f6ecd2;
+  --accent-rgb: 246, 236, 210;
   --accent-foreground: #745206;
   --destructive: #d4383b;
+  --destructive-rgb: 212, 56, 59;
   --destructive-foreground: #ffffff;
   --border: rgba(173, 126, 20, 0.22);
+  --border-rgb: 173, 126, 20;
   --input: rgba(173, 126, 20, 0.28);
+  --input-rgb: 173, 126, 20;
   --ring: #c2911d;
+  --ring-rgb: 194, 145, 29;
+  --basalt-accent-rgb: 238, 210, 181;
+  --sidebar-rgb: 255, 255, 255;
+  --sidebar-foreground-rgb: 20, 17, 11;
   --gold-bright: #ffe699;
   --gold-mid: #d6a428;
   --gold-deep: #966a0a;
@@ -98,18 +114,34 @@
   --popover: #14171d;
   --popover-foreground: #f4f0e6;
   --primary: #f5cd58;
+  --primary-rgb: 245, 205, 88;
   --primary-foreground: #1a1200;
+  --primary-foreground-rgb: 26, 18, 0;
+  --background-rgb: 8, 9, 12;
+  --foreground-rgb: 244, 240, 230;
+  --card-rgb: 17, 19, 24;
   --secondary: #191d25;
+  --secondary-rgb: 25, 29, 37;
   --secondary-foreground: #e7dec9;
   --muted: #161a21;
+  --muted-rgb: 22, 26, 33;
   --muted-foreground: #aba393;
+  --muted-foreground-rgb: 171, 163, 147;
   --accent: #1f242e;
+  --accent-rgb: 31, 36, 46;
   --accent-foreground: #ffe594;
   --destructive: #ef5350;
+  --destructive-rgb: 239, 83, 80;
   --destructive-foreground: #ffffff;
   --border: rgba(245, 205, 88, 0.16);
+  --border-rgb: 245, 205, 88;
   --input: rgba(245, 205, 88, 0.22);
+  --input-rgb: 245, 205, 88;
   --ring: #f5cd58;
+  --ring-rgb: 245, 205, 88;
+  --basalt-accent-rgb: 238, 210, 181;
+  --sidebar-rgb: 12, 14, 19;
+  --sidebar-foreground-rgb: 244, 240, 230;
   --gold-bright: #ffeba3;
   --gold-mid: #f5cd58;
   --gold-deep: #c4921c;
@@ -492,7 +524,7 @@
     -webkit-user-select: none;
   }
 
-  /* Single Continuous GPU Camera Layer (Animates ONLY translate3d + scale at 60/120fps) */
+  /* Single Continuous GPU Camera Layer (100% CoreAnimation / Compositor-Thread transform!) */
   .basalt-camera-layer {
     position: relative;
     isolation: isolate;
@@ -500,18 +532,17 @@
     will-change: transform;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
+    contain: layout style paint;
     background-color: #050507;
   }
 
-  /* Frosted Obsidian Glass Header Capsule ("Collection • Bag 0") */
+  /* Frosted Obsidian Header Capsule (Zero runtime backdrop-blur repaint over zooming canvas!) */
   .basalt-nav-pill {
-    background: rgba(14, 15, 19, 0.72);
+    background: rgba(12, 13, 17, 0.86);
     border: 1px solid rgba(255, 255, 255, 0.16);
     box-shadow:
       0 8px 24px rgba(0, 0, 0, 0.52),
       inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
   }
 
   /* Interactive Niche Slot Positioned Directly Inside Each Carved Rock Hole */
@@ -522,7 +553,7 @@
     background: transparent;
     cursor: pointer;
     border-radius: 4px;
-    transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1), background-color 240ms ease;
+    transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -535,24 +566,11 @@
     outline-offset: 3px;
   }
 
-  /* Dead-Center Separated Backwall Depth Shadow + Real Product Cutout Seated on the Carved Shelf */
-  .basalt-product-depth-shadow {
-    filter: brightness(0) blur(6px);
-    opacity: 0.68;
-    transform: translate3d(0%, -3%, 0) scale(1.05);
-    pointer-events: none;
-  }
-
+  /* Zero-Filter GPU Product Cutout (Studio lighting is already baked into cutout PNG!) */
   .basalt-product-cutout-img {
-    filter: brightness(0.96) contrast(1.04) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.88));
     transform: translateZ(0);
-  }
-
-  /* Subtle Glossy Honed-Stone Shelf Bounce Reflection Directly Beneath the Product Base */
-  .basalt-shelf-reflection {
-    -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.12) 48%, transparent 100%);
-    mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.12) 48%, transparent 100%);
-    filter: blur(1.5px) brightness(0.68);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
   }
 
   /* Seamless Optical Feather Mask (Used ONLY as fallback for CORS-blocked opaque external URLs) */
@@ -605,20 +623,15 @@
       animation: hero-ring-spin 18s linear infinite;
     }
 
-    .basalt-product-cutout-img,
-    .basalt-product-depth-shadow {
-      transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), filter 380ms ease;
+    .basalt-product-cutout-img {
+      transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    .basalt-niche-hotspot:hover .basalt-product-cutout-img,
-    .basalt-niche-hotspot:focus-visible .basalt-product-cutout-img {
-      transform: translateY(-2.5%) scale(1.045);
-      filter: brightness(1.01) contrast(1.05) drop-shadow(0 12px 14px rgba(0, 0, 0, 0.92));
-    }
-
-    .basalt-niche-hotspot:hover .basalt-product-depth-shadow,
-    .basalt-niche-hotspot:focus-visible .basalt-product-depth-shadow {
-      transform: translate(0%, -4.5%) scale(1.06);
+    @media (hover: hover) {
+      .basalt-niche-hotspot:hover .basalt-product-cutout-img,
+      .basalt-niche-hotspot:focus-visible .basalt-product-cutout-img {
+        transform: translate3d(0, -2.2%, 0) scale(1.038);
+      }
     }
   }
 

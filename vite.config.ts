@@ -150,6 +150,93 @@ function vitePluginManusDebugCollector(): Plugin {
   };
 }
 
+/**
+ * Safari < 16.2 (iPadOS 15 / 16.0–16.1) does not support CSS `color-mix()`.
+ * Tailwind CSS v4 emits solid `var(--primary)` fallbacks for `bg-primary/10`, `bg-primary/15`,
+ * `border-primary/30`, etc., causing solid yellow badges with invisible yellow text on older iPads.
+ * This build plugin upgrades every `var(--token)` fallback before `@supports (color:color-mix(...))`
+ * into universal `rgba(var(--token-rgb), alpha)` (works on every iOS/iPadOS/Android browser!).
+ */
+const RGB_BACKED_TOKENS: Record<string, number> = {
+  "--primary": 1,
+  "--primary-foreground": 1,
+  "--background": 1,
+  "--foreground": 1,
+  "--card": 1,
+  "--secondary": 1,
+  "--muted": 1,
+  "--muted-foreground": 1,
+  "--accent": 1,
+  "--destructive": 1,
+  "--ring": 1,
+  "--border": 0.22,
+  "--input": 0.26,
+  "--basalt-accent": 1,
+  "--sidebar": 1,
+  "--sidebar-foreground": 1,
+};
+
+function patchLegacyColorMixFallbacks(css: string): string {
+  const pairRe =
+    /([^{}@;]+)\{([^{}]+)\}@supports\s*\(color:\s*color-mix\(in lab,\s*red,\s*red\)\)\{([^{}]+)\{([^{}]+)\}\}/g;
+
+  return css.replace(pairRe, (fullMatch, sel1: string, fallbackBody: string, sel2: string, modernBody: string) => {
+    const trimmedSel1 = sel1.trim();
+    const trimmedSel2 = sel2.trim();
+    const isExactMatch = trimmedSel1 === trimmedSel2;
+    const isGroupedSelector =
+      !isExactMatch &&
+      trimmedSel1
+        .split(",")
+        .map((s) => s.trim())
+        .includes(trimmedSel2);
+
+    if (!isExactMatch && !isGroupedSelector) return fullMatch;
+    if (!fallbackBody.includes("var(--")) return fullMatch;
+
+    let updatedFallback = fallbackBody;
+    const mixRe =
+      /([a-zA-Z0-9_-]+)\s*:\s*color-mix\(in oklab,\s*var\((--[a-zA-Z0-9_-]+)\)\s*([0-9.]+)%\s*,\s*transparent\)/g;
+    let m: RegExpExecArray | null;
+    while ((m = mixRe.exec(modernBody)) !== null) {
+      const prop = m[1];
+      const token = m[2];
+      const pct = Number(m[3]);
+      const baseAlpha = RGB_BACKED_TOKENS[token];
+      if (!baseAlpha || !Number.isFinite(pct)) continue;
+
+      const alpha = Math.round((pct / 100) * baseAlpha * 1000) / 1000;
+      const escapedProp = prop.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const escapedToken = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const propRe = new RegExp(`(${escapedProp}\\s*:\\s*)var\\(${escapedToken}\\)`, "g");
+      updatedFallback = updatedFallback.replace(
+        propRe,
+        `$1rgba(var(${token}-rgb),${alpha})`
+      );
+    }
+
+    if (updatedFallback === fallbackBody) return fullMatch;
+    if (isGroupedSelector) {
+      return `${sel1}{${fallbackBody}}${sel2}{${updatedFallback}}@supports (color:color-mix(in lab,red,red)){${sel2}{${modernBody}}}`;
+    }
+    return `${sel1}{${updatedFallback}}@supports (color:color-mix(in lab,red,red)){${sel2}{${modernBody}}}`;
+  });
+}
+
+function vitePluginSafariColorMixFallback(): Plugin {
+  return {
+    name: "safari-color-mix-fallback",
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type === "asset" && chunk.fileName.endsWith(".css") && typeof chunk.source === "string") {
+          chunk.source = patchLegacyColorMixFallbacks(chunk.source);
+        }
+      }
+    },
+  };
+}
+
 const enableManusTools = process.env.ENABLE_MANUS_TOOLS === "1";
 
 const plugins = [
@@ -160,6 +247,7 @@ const plugins = [
     },
   }),
   tailwindcss(),
+  vitePluginSafariColorMixFallback(),
   ...(enableManusTools
     ? [jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector()]
     : []),

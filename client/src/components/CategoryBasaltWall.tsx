@@ -294,25 +294,28 @@ const DESKTOP_NICHE_SLOTS: readonly PhotoNicheSlot[] = [
   },
 ] as const;
 
-const DESKTOP_WALL_MQ = "(min-width: 768px)";
-
-function useViewportMetrics(): { vw: number; vh: number; isDesktopWall: boolean } {
+function useViewportMetrics(): { vw: number; vh: number; isDesktopWall: boolean; isResizing: boolean } {
   const readMetrics = () => {
     if (typeof window === "undefined") {
       return { vw: 390, vh: 844, isDesktopWall: false };
     }
     const vw = window.visualViewport?.width ?? window.innerWidth;
     const vh = window.visualViewport?.height ?? window.innerHeight;
-    const isDesktopWall = window.matchMedia(DESKTOP_WALL_MQ).matches;
+    // Landscape tablet (iPad horizontal) & Desktop use 5-niche widescreen; portrait phone & portrait iPad use 2-over-3 vertical!
+    const isDesktopWall = vw >= 768 && vw > vh;
     return { vw: Math.round(vw), vh: Math.round(vh), isDesktopWall };
   };
 
   const [metrics, setMetrics] = useState(readMetrics);
+  const [isResizing, setIsResizing] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     let rafId = 0;
+    let resizeEndTimer = 0;
     const handleResize = () => {
+      setIsResizing(true);
+      window.clearTimeout(resizeEndTimer);
       window.cancelAnimationFrame(rafId);
       rafId = window.requestAnimationFrame(() => {
         const next = readMetrics();
@@ -322,17 +325,19 @@ function useViewportMetrics(): { vw: number; vh: number; isDesktopWall: boolean 
             : next
         );
       });
+      resizeEndTimer = window.setTimeout(() => setIsResizing(false), 120);
     };
     window.addEventListener("resize", handleResize);
     window.visualViewport?.addEventListener("resize", handleResize);
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.clearTimeout(resizeEndTimer);
       window.removeEventListener("resize", handleResize);
       window.visualViewport?.removeEventListener("resize", handleResize);
     };
   }, []);
 
-  return metrics;
+  return { ...metrics, isResizing };
 }
 
 /** Maps 1..5 products on the active wall page to balanced symmetrical niches */
@@ -495,81 +500,38 @@ const NicheProductContent = memo(function NicheProductContent({
     <div className="pointer-events-none relative h-full w-full overflow-clip">
       {runtimeVisual.mode === "cutout" ? (
         <>
-          {/* 1A) Honed-Basalt Shelf Light Pool & Subtle Reflection */}
+          {/* 1A) Zero-Filter GPU Radial Shelf Light Pool & Grounding AO Shadow */}
           <div
             aria-hidden="true"
             style={{
-              bottom: `${Math.max(0.4, slot.shelfInsetPct - 1.4)}%`,
-              background: `radial-gradient(ellipse 68% 100% at 50% 50%, rgba(${slot.tintRgb}, 0.24) 0%, rgba(${slot.tintRgb}, 0.06) 54%, transparent 82%)`,
+              bottom: `${Math.max(0.2, slot.shelfInsetPct - 1.5)}%`,
+              background: `radial-gradient(ellipse 68% 100% at 50% 50%, rgba(${slot.tintRgb}, 0.22) 0%, rgba(${slot.tintRgb}, 0.04) 56%, transparent 82%)`,
             }}
-            className="absolute left-1/2 h-[3.8%] w-[78%] -translate-x-1/2 rounded-full"
+            className="absolute left-1/2 h-[4%] w-[78%] -translate-x-1/2"
           />
           <div
             aria-hidden="true"
             style={{
-              bottom: "0%",
-              height: `${Math.max(4.8, slot.shelfInsetPct + 2.8)}%`,
-            }}
-            className="basalt-shelf-reflection absolute inset-x-0 flex items-start justify-center overflow-clip opacity-32"
-          >
-            <div
-              style={{
-                width: `${slot.uniformWidthPct}%`,
-                height: "240%",
-              }}
-              className="flex items-end justify-center -scale-y-100"
-            >
-              <img
-                src={runtimeVisual.src}
-                alt=""
-                width={320}
-                height={320}
-                loading="eager"
-                fetchPriority="low"
-                decoding="async"
-                className="block h-full w-full object-contain object-bottom"
-              />
-            </div>
-          </div>
-
-          {/* 1B) Lightweight Radial Contact AO Shadow on Carved Stone Shelf */}
-          <div
-            aria-hidden="true"
-            style={{
-              bottom: `${Math.max(0.4, slot.shelfInsetPct - 1.4)}%`,
+              bottom: `${Math.max(0.4, slot.shelfInsetPct - 1.2)}%`,
               background:
-                "radial-gradient(ellipse 50% 50% at 50% 50%, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.78) 44%, transparent 100%)",
+                "radial-gradient(ellipse 50% 50% at 50% 50%, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.72) 48%, transparent 100%)",
             }}
-            className="absolute left-1/2 h-[6.4%] w-[84%] -translate-x-1/2"
+            className="absolute left-1/2 h-[6.2%] w-[82%] -translate-x-1/2"
           />
 
-          {/* 2) Deep Back-Wall Cast Shadow Behind the Bottle */}
+          {/* 1B) Lightweight Radial Back-Wall Ambient Shadow (Zero blur filter -> 120fps CoreAnimation!) */}
           <div
             aria-hidden="true"
-            style={{ paddingBottom: `${slot.shelfInsetPct + 0.4}%` }}
-            className="absolute inset-0 flex items-end justify-center"
-          >
-            <div
-              style={{
-                width: `${slot.uniformWidthPct}%`,
-                height: `${slot.uniformHeightPct}%`,
-              }}
-              className="flex items-end justify-center"
-            >
-              <img
-                src={runtimeVisual.src}
-                alt=""
-                width={640}
-                height={640}
-                loading="eager"
-                fetchPriority="low"
-                decoding="async"
-                className="basalt-product-depth-shadow block h-full w-full object-contain object-bottom"
-              />
-            </div>
-          </div>
+            style={{
+              bottom: `${slot.shelfInsetPct + 4}%`,
+              height: `${slot.uniformHeightPct * 0.92}%`,
+              background:
+                "radial-gradient(ellipse 46% 52% at 50% 56%, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.28) 54%, transparent 100%)",
+            }}
+            className="absolute inset-x-0"
+          />
 
-          {/* 3) High-Res Museum-Relit Product Cutout Seated Flush on Stone Ledge */}
+          {/* 2) High-Res Museum-Relit Product Cutout Seated Flush on Stone Ledge */}
           <div
             style={{ paddingBottom: `${slot.shelfInsetPct}%` }}
             className="absolute inset-0 flex items-end justify-center"
@@ -597,12 +559,12 @@ const NicheProductContent = memo(function NicheProductContent({
             </div>
           </div>
 
-          {/* 4) Recessed Stone Alcove Edge Vignette */}
+          {/* 3) Recessed Stone Alcove Edge Vignette */}
           <div
             aria-hidden="true"
             style={{
               background:
-                "linear-gradient(90deg, rgba(2,3,5,0.58) 0%, rgba(2,3,5,0.14) 13%, transparent 24%, transparent 76%, rgba(2,3,5,0.14) 87%, rgba(2,3,5,0.58) 100%), linear-gradient(180deg, transparent 74%, rgba(2,3,5,0.26) 92%, rgba(2,3,5,0.58) 100%)",
+                "linear-gradient(90deg, rgba(2,3,5,0.56) 0%, rgba(2,3,5,0.12) 13%, transparent 24%, transparent 76%, rgba(2,3,5,0.12) 87%, rgba(2,3,5,0.56) 100%), linear-gradient(180deg, transparent 74%, rgba(2,3,5,0.24) 92%, rgba(2,3,5,0.56) 100%)",
             }}
             className="pointer-events-none absolute inset-0"
           />
@@ -631,12 +593,11 @@ const NicheProductContent = memo(function NicheProductContent({
         </div>
       )}
 
-      {/* 5) Soft Overhead Volumetric Pin-Spotlight Haze */}
+      {/* 4) Soft Overhead Pin-Spotlight Glow (Zero mix-blend-mode -> 100% GPU fast path!) */}
       <div
         aria-hidden="true"
         style={{
-          background: `radial-gradient(ellipse 62% 48% at 50% 8%, rgba(${slot.tintRgb}, 0.24) 0%, rgba(${slot.tintRgb}, 0.07) 46%, transparent 80%), radial-gradient(ellipse 68% 32% at 50% 52%, rgba(${slot.tintRgb}, 0.13) 0%, rgba(${slot.tintRgb}, 0.03) 56%, transparent 84%)`,
-          mixBlendMode: "screen",
+          background: `radial-gradient(ellipse 62% 48% at 50% 8%, rgba(${slot.tintRgb}, 0.16) 0%, rgba(${slot.tintRgb}, 0.04) 48%, transparent 80%)`,
         }}
         className="pointer-events-none absolute inset-0"
       />
@@ -672,7 +633,7 @@ export function CategoryBasaltWall({
   onResetFilters,
 }: CategoryBasaltWallProps) {
   const prefersReducedMotion = useReducedMotion();
-  const { vw, vh, isDesktopWall } = useViewportMetrics();
+  const { vw, vh, isDesktopWall, isResizing } = useViewportMetrics();
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
   const { addItem, isAdding, count: cartCount, openCart, isOpen: isCartOpen } = useCart();
@@ -784,25 +745,25 @@ export function CategoryBasaltWall({
       return { x, y, scale };
     }
 
-    // Desktop / Widescreen: grand carved alcove on the left, clean editorial copy on the right
+    // Desktop / iPad Landscape: grand carved alcove strictly on physical LEFT half, crisp copy on physical RIGHT half
     const targetNicheW = vw * 0.34;
     const targetBottleH = vh * 0.54;
     const scale = Math.max(
-      1.5,
-      Math.min(2.75, targetNicheW / Math.max(1, nicheW), targetBottleH / Math.max(1, bottleH))
+      1.45,
+      Math.min(2.65, targetNicheW / Math.max(1, nicheW), targetBottleH / Math.max(1, bottleH))
     );
-    const targetCenterX = vw * 0.29;
+    const targetCenterX = vw * 0.27;
     const targetShelfY = vh * 0.805;
     const x = targetCenterX - vw * 0.5 - cxFromCenter * scale;
     const y = targetShelfY - vh * 0.5 - shelfYFromCenter * scale;
     return { x, y, scale };
   }, [isZoomed, focusedSlot, wallGeometry, vw, vh, isDesktopWall, isHoldingWall, prefersReducedMotion]);
 
-  const cameraDuration = prefersReducedMotion
-    ? 0.14
+  const cameraDurationMs = prefersReducedMotion
+    ? 140
     : isPanningBetweenNiches
-      ? 0.72
-      : 0.84;
+      ? 680
+      : 780;
 
   // Reset pagination and focus when category changes
   useEffect(() => {
@@ -869,7 +830,7 @@ export function CategoryBasaltWall({
 
     const focusTimer = window.setTimeout(() => {
       focusedHeadingRef.current?.focus({ preventScroll: true });
-    }, 260);
+    }, 460);
     return () => window.clearTimeout(focusTimer);
   }, [focusedProduct?.id]);
 
@@ -1062,21 +1023,15 @@ export function CategoryBasaltWall({
        * (pure translate3d + scale) straight into the tapped niche & back out!
        * ===================================================================== */}
       <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
-        <motion.main
+        <main
           aria-label="معرض جدار A2Z الصخري"
           style={{
             width: `${wallGeometry.baseW}px`,
             height: `${wallGeometry.baseH}px`,
-          }}
-          initial={false}
-          animate={{
-            x: cameraTarget.x,
-            y: cameraTarget.y,
-            scale: cameraTarget.scale,
-          }}
-          transition={{
-            duration: cameraDuration,
-            ease: CINEMA_EASE,
+            transform: `translate3d(${cameraTarget.x.toFixed(2)}px, ${cameraTarget.y.toFixed(2)}px, 0) scale(${cameraTarget.scale.toFixed(4)})`,
+            transition: isResizing
+              ? "none"
+              : `transform ${cameraDurationMs}ms cubic-bezier(0.16, 1, 0.3, 1)`,
           }}
           className="basalt-camera-layer shrink-0"
         >
@@ -1133,60 +1088,51 @@ export function CategoryBasaltWall({
                 </button>
               </div>
             ) : (
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={`wall-page-${safePage}-${isDesktopWall ? "d" : "p"}`}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: prefersReducedMotion ? 0.1 : 0.24, ease: SILK_EASE }}
-                  className="absolute inset-0"
-                >
-                  {pageItems.map(({ product, globalIdx, slot }) => {
-                    const isOos = typeof product.stock === "number" && product.stock <= 0;
-                    const isActiveHero = isZoomed && focusedIndex === globalIdx;
-                    const isNeighborWhileZoomed = isZoomed && focusedIndex !== globalIdx;
-                    const { src: prefetchSrc } = resolveWallProductSource(product);
+              <div className="absolute inset-0">
+                {pageItems.map(({ product, globalIdx, slot }) => {
+                  const isOos = typeof product.stock === "number" && product.stock <= 0;
+                  const isActiveHero = isZoomed && focusedIndex === globalIdx;
+                  const isNeighborWhileZoomed = isZoomed && focusedIndex !== globalIdx;
+                  const { src: prefetchSrc } = resolveWallProductSource(product);
 
-                    return (
-                      <button
-                        key={product.id}
-                        ref={(el) => registerRef(product.id, el)}
-                        type="button"
-                        tabIndex={isZoomed ? -1 : 0}
-                        onClick={() => {
-                          if (!isZoomed) openNiche(globalIdx);
-                        }}
-                        onPointerEnter={() => decodeImageImmediately(prefetchSrc)}
-                        aria-label={`استعراض ${product.name} — ${formatEgp(product.price)}`}
-                        style={{
-                          left: `${slot.leftPct}%`,
-                          top: `${slot.topPct}%`,
-                          width: `${slot.widthPct}%`,
-                          height: `${slot.heightPct}%`,
-                          opacity: isNeighborWhileZoomed ? 0.55 : 1,
-                        }}
-                        className={cn(
-                          "basalt-niche-hotspot group",
-                          isZoomed && "pointer-events-none",
-                          isActiveHero && "z-20"
-                        )}
-                      >
-                        <NicheProductContent product={product} slot={slot} isOos={isOos} />
+                  return (
+                    <button
+                      key={`${safePage}-${product.id}`}
+                      ref={(el) => registerRef(product.id, el)}
+                      type="button"
+                      tabIndex={isZoomed ? -1 : 0}
+                      onClick={() => {
+                        if (!isZoomed) openNiche(globalIdx);
+                      }}
+                      onPointerEnter={() => decodeImageImmediately(prefetchSrc)}
+                      aria-label={`استعراض ${product.name} — ${formatEgp(product.price)}`}
+                      style={{
+                        left: `${slot.leftPct}%`,
+                        top: `${slot.topPct}%`,
+                        width: `${slot.widthPct}%`,
+                        height: `${slot.heightPct}%`,
+                        opacity: isNeighborWhileZoomed ? 0.52 : 1,
+                      }}
+                      className={cn(
+                        "basalt-niche-hotspot group",
+                        isZoomed && "pointer-events-none",
+                        isActiveHero && "z-20"
+                      )}
+                    >
+                      <NicheProductContent product={product} slot={slot} isOos={isOos} />
 
-                        {isOos && !isZoomed && (
-                          <span className="pointer-events-none absolute right-[8%] top-[10%] z-20 rounded-full border border-red-400/35 bg-black/82 px-1.5 py-0.5 text-[8px] font-bold text-red-300">
-                            نفذت
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              </AnimatePresence>
+                      {isOos && !isZoomed && (
+                        <span className="pointer-events-none absolute right-[8%] top-[10%] z-20 rounded-full border border-red-400/35 bg-black/82 px-1.5 py-0.5 text-[8px] font-bold text-red-300">
+                          نفذت
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
-        </motion.main>
+        </main>
       </div>
 
       {/* =====================================================================
@@ -1269,12 +1215,17 @@ export function CategoryBasaltWall({
                 ? { opacity: 0, transition: { duration: 0.1 } }
                 : { opacity: 0, y: 12, transition: { duration: 0.24, delay: 0, ease: SILK_EASE } }
             }
-            className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col justify-end bg-gradient-to-t from-[#040406]/96 via-[#050507]/70 to-transparent px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-14 md:flex-row md:items-end md:justify-between md:gap-8 md:px-10 md:pb-7 xl:px-14"
+            className={cn(
+              "pointer-events-none fixed inset-x-0 bottom-0 z-20 flex bg-gradient-to-t from-[#040406]/96 via-[#050507]/70 to-transparent pt-14",
+              isDesktopWall
+                ? "flex-row items-end justify-between gap-8 px-10 pb-7 xl:px-14"
+                : "flex-col justify-end px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+            )}
           >
             <div className="min-w-0">
               {totalPages > 1 && !isDesktopWall && (
                 <div className="pointer-events-auto mb-3 flex items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-black/55 px-2 py-1 backdrop-blur-md">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-black/75 px-2 py-1">
                     <button
                       type="button"
                       onClick={() => setWallPage((p) => (p - 1 + totalPages) % totalPages)}
@@ -1440,6 +1391,7 @@ export function CategoryBasaltWall({
         {focusedProduct && focusedIndex !== null && (
           <motion.div
             key="basalt-focused-layer"
+            dir="ltr"
             role="dialog"
             aria-modal="true"
             aria-labelledby="basalt-focused-title"
@@ -1454,7 +1406,10 @@ export function CategoryBasaltWall({
             }}
             onTouchStart={handleDetailTouchStart}
             onTouchEnd={handleDetailTouchEnd}
-            className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-end md:flex-row md:items-center md:justify-end"
+            className={cn(
+              "pointer-events-none fixed inset-0 z-20 flex",
+              isDesktopWall ? "flex-row items-center justify-end" : "flex-col justify-end"
+            )}
           >
             {/* Seamless Gradient Vignette Veil — keeps zoomed rock alcove 100% pure & un-blurred */}
             <motion.div
@@ -1463,8 +1418,8 @@ export function CategoryBasaltWall({
               animate={{
                 opacity: 1,
                 transition: {
-                  duration: prefersReducedMotion ? 0.12 : 0.52,
-                  delay: prefersReducedMotion ? 0 : 0.12,
+                  duration: prefersReducedMotion ? 0.12 : 0.5,
+                  delay: prefersReducedMotion ? 0 : 0.1,
                   ease: SILK_EASE,
                 },
               }}
@@ -1474,7 +1429,7 @@ export function CategoryBasaltWall({
               }}
               style={{
                 background: isDesktopWall
-                  ? "linear-gradient(270deg, #040406 0%, rgba(4,4,6,0.96) 38%, rgba(4,4,6,0.74) 52%, rgba(4,4,6,0.16) 66%, transparent 78%)"
+                  ? "linear-gradient(270deg, #040406 0%, #040406 42%, rgba(4,4,6,0.92) 50%, rgba(4,4,6,0.22) 58%, transparent 66%)"
                   : "linear-gradient(0deg, #040406 0%, #040406 37%, rgba(4,4,6,0.94) 41.5%, rgba(4,4,6,0.22) 48%, transparent 56%)",
               }}
               className="pointer-events-none fixed inset-0"
@@ -1485,13 +1440,23 @@ export function CategoryBasaltWall({
               type="button"
               aria-label="العودة للجدار الصخري"
               onClick={closeNiche}
-              className="pointer-events-auto fixed inset-x-0 top-[76px] bottom-[43%] md:inset-y-[76px] md:left-0 md:right-[48%] cursor-zoom-out bg-transparent border-0"
+              className={cn(
+                "pointer-events-auto fixed cursor-zoom-out border-0 bg-transparent",
+                isDesktopWall
+                  ? "inset-y-[76px] left-0 right-[50%]"
+                  : "inset-x-0 top-[76px] bottom-[43%]"
+              )}
             />
 
-            {/* Editorial Product Copy & Controls (Bottom on Phone, Right on Desktop) */}
+            {/* Editorial Product Copy & Controls (Physical Bottom on Portrait, Physical RIGHT on iPad Landscape & Desktop!) */}
             <div
               dir="ltr"
-              className="pointer-events-auto relative z-10 flex w-full max-h-[47dvh] flex-col justify-between overflow-y-auto overscroll-y-contain px-6 pb-[max(1.15rem,env(safe-area-inset-bottom))] pt-2 md:max-h-[82dvh] md:w-[48%] md:max-w-[540px] md:px-10 md:py-8 xl:px-14"
+              className={cn(
+                "pointer-events-auto relative z-10 flex flex-col justify-between overflow-y-auto overscroll-y-contain",
+                isDesktopWall
+                  ? "max-h-[82dvh] w-[50%] max-w-[560px] px-8 py-8 lg:px-12 xl:px-14"
+                  : "w-full max-h-[47dvh] px-6 pb-[max(1.15rem,env(safe-area-inset-bottom))] pt-2"
+              )}
             >
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div

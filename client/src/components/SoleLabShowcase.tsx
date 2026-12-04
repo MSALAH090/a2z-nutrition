@@ -129,7 +129,8 @@ export function SoleLabShowcase({ products, bannerOverrides }: SoleLabShowcasePr
   const warmBannerCategoryWall = useCallback(
     (categories: string[]) => {
       if (typeof window === "undefined") return;
-      const isDesktop = window.matchMedia("(min-width: 768px)").matches;
+      const isDesktop =
+        window.innerWidth >= 768 && window.innerWidth > window.innerHeight;
       decodeImageImmediately(
         isDesktop ? "/textures/basalt-empty-wall-desktop.jpg" : "/textures/basalt-empty-wall.jpg"
       );
@@ -146,8 +147,8 @@ export function SoleLabShowcase({ products, bannerOverrides }: SoleLabShowcasePr
 
   return (
     <section aria-label="أقسام SOLE">
-      {/* Stacked Edge-to-Edge Editorial Cinema Banners */}
-      <div className="-mx-4 overflow-hidden border-y border-primary/20 bg-[#050608] sm:mx-0 sm:rounded-[1.75rem] sm:border sm:shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)]">
+      {/* Stacked Edge-to-Edge Editorial Cinema Banners (Full-bleed on Phone & iPad, Framed on XL Desktop) */}
+      <div className="-mx-4 md:-mx-8 xl:mx-0 overflow-hidden border-y border-primary/20 bg-[#050608] xl:rounded-[1.75rem] xl:border xl:shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)]">
         <div className="divide-y divide-white/10">
           {LAB_BANNERS.map((banner, bannerIdx) => {
             const count = countByBannerId[banner.id] ?? 0;
@@ -162,7 +163,7 @@ export function SoleLabShowcase({ products, bannerOverrides }: SoleLabShowcasePr
                 onMouseEnter={() => warmBannerCategoryWall(banner.categories)}
                 className="sole-lab-banner-card group relative block focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
               >
-                <article className="sole-lab-banner-frame relative min-h-[340px] w-full aspect-[4/3] sm:aspect-[16/9] md:min-h-[430px] lg:aspect-[21/9.6] bg-[#07090d]">
+                <article className="sole-lab-banner-frame relative min-h-[340px] w-full aspect-[4/3] sm:aspect-[16/10] md:min-h-[420px] md:aspect-[16/9] xl:aspect-[21/9.6] bg-[#07090d]">
                   {/* Full-bleed 8K SOLE Lab CGI Artwork */}
                   <img
                     src={bannerOverrides?.[banner.id] || banner.imageUrl}
