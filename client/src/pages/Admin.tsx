@@ -18,6 +18,7 @@ import { AdminProductsTab } from "@/components/admin/AdminProductsTab";
 import { AdminCouponsTab } from "@/components/admin/AdminCouponsTab";
 import { AdminSettingsTab } from "@/components/admin/AdminSettingsTab";
 import { AdminAccessLogsTab } from "@/components/admin/AdminAccessLogsTab";
+import { AdminPersonalLedgerTab } from "@/components/admin/AdminPersonalLedgerTab";
 import {
   formatAdminPrice,
   type AdminTabId,
@@ -436,6 +437,7 @@ function AdminDashboard() {
         />
       )}
       {activeTab === "commander" && <AdminAiCommander />}
+      {activeTab === "personal" && <AdminPersonalLedgerTab />}
       {activeTab === "orders" && (
         <AdminOrdersTab
           orders={orders}

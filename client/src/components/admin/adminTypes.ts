@@ -19,12 +19,14 @@ import {
   Wallet,
   Banknote,
   Smartphone,
+  BookOpen,
   type LucideIcon,
 } from "lucide-react";
 
 export type AdminTabId =
   | "overview"
   | "commander"
+  | "personal"
   | "orders"
   | "products"
   | "customers"
@@ -69,6 +71,15 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     shortLabel: "مركز AI",
     description: "الشات التنفيذي، تحديث قوائم الأسعار، واستوديو التصميم والإعلانات",
     icon: Sparkles,
+    group: "command",
+    accent: "gold",
+  },
+  {
+    id: "personal",
+    label: "الدفتر الشخصي AI",
+    shortLabel: "الدفتر الشخصي",
+    description: "حسابات رأس المال والبضاعة الخاصة بالأزرار والشات (منفصل تماماً عن المتجر)",
+    icon: BookOpen,
     group: "command",
     accent: "gold",
   },
@@ -154,6 +165,7 @@ export const ADMIN_PRIMARY_MOBILE_TABS: AdminTabId[] = [
 ];
 
 export const ADMIN_MORE_MOBILE_TABS: AdminTabId[] = [
+  "personal",
   "accounting",
   "customers",
   "reviews",

@@ -4467,3 +4467,87 @@ export async function markAiActionSnapshotRolledBack(id: number): Promise<void> 
     [id]
   );
 }
+
+// ============ Isolated Personal Capital & Stock Ledger (الدفتر الشخصي) ============
+import {
+  createInitialUserPersonalLedger,
+  sanitizePersonalLedgerState,
+  type PersonalLedgerState,
+} from "../shared/personalLedger";
+
+const PERSONAL_LEDGER_ROW_ID = "owner_default";
+let personalLedgerTableReady: Promise<boolean> | null = null;
+let memoryPersonalLedger: PersonalLedgerState | null = null;
+
+async function ensurePersonalLedgerTable(): Promise<boolean> {
+  await getDb();
+  if (!_pool) return false;
+  if (!personalLedgerTableReady) {
+    personalLedgerTableReady = _pool
+      .execute(`
+        CREATE TABLE IF NOT EXISTS personal_ledger (
+          id VARCHAR(32) NOT NULL PRIMARY KEY,
+          stateJson LONGTEXT NOT NULL,
+          updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+      `)
+      .then(() => true)
+      .catch((err) => {
+        console.warn("[PersonalLedger] Failed to init table:", err);
+        personalLedgerTableReady = null;
+        return false;
+      });
+  }
+  return personalLedgerTableReady;
+}
+
+export async function getPersonalLedgerState(): Promise<PersonalLedgerState> {
+  const ready = await ensurePersonalLedgerTable();
+  if (!ready || !_pool) {
+    if (!memoryPersonalLedger) {
+      memoryPersonalLedger = createInitialUserPersonalLedger();
+    }
+    return memoryPersonalLedger;
+  }
+
+  const [rows] = await _pool.query(
+    `SELECT stateJson FROM personal_ledger WHERE id = ? LIMIT 1`,
+    [PERSONAL_LEDGER_ROW_ID]
+  );
+
+  if (Array.isArray(rows) && rows.length > 0) {
+    const raw = (rows[0] as Record<string, unknown>).stateJson;
+    try {
+      const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+      return sanitizePersonalLedgerState(parsed);
+    } catch {
+      // Fall through to seed if corrupted
+    }
+  }
+
+  const seeded = createInitialUserPersonalLedger();
+  await savePersonalLedgerState(seeded);
+  return seeded;
+}
+
+export async function savePersonalLedgerState(
+  input: PersonalLedgerState
+): Promise<PersonalLedgerState> {
+  const clean = sanitizePersonalLedgerState({
+    ...input,
+    updatedAt: new Date().toISOString(),
+  });
+  const ready = await ensurePersonalLedgerTable();
+  if (!ready || !_pool) {
+    memoryPersonalLedger = clean;
+    return clean;
+  }
+  const serialized = JSON.stringify(clean);
+  await _pool.execute(
+    `INSERT INTO personal_ledger (id, stateJson)
+     VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE stateJson = VALUES(stateJson), updatedAt = CURRENT_TIMESTAMP`,
+    [PERSONAL_LEDGER_ROW_ID, serialized]
+  );
+  return clean;
+}

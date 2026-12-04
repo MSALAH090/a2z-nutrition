@@ -32,11 +32,15 @@ type CartItem = {
   product: Product;
 };
 
+export type FulfillmentMethod = "delivery" | "pickup";
+
 type CartContextType = {
   items: CartItem[];
   count: number;
   subtotal: number;
   isOpen: boolean;
+  fulfillmentMethod: FulfillmentMethod;
+  setFulfillmentMethod: (method: FulfillmentMethod) => void;
   openCart: () => void;
   closeCart: () => void;
   addItem: (productId: number, size: string, quantity?: number) => void;
@@ -46,12 +50,32 @@ type CartContextType = {
   isAdding: boolean;
 };
 
+const FULFILLMENT_STORAGE_KEY = "a2z-fulfillment-method-v1";
+
 const CartContext = createContext<CartContextType | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const { hasSession, refresh: refreshAuth } = useAuth();
   const utils = trpc.useUtils();
   const [isOpen, setIsOpen] = useState(false);
+  const [fulfillmentMethod, setFulfillmentMethodState] = useState<FulfillmentMethod>(() => {
+    try {
+      const saved = localStorage.getItem(FULFILLMENT_STORAGE_KEY);
+      if (saved === "pickup" || saved === "delivery") return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return "delivery";
+  });
+
+  const setFulfillmentMethod = useCallback((method: FulfillmentMethod) => {
+    setFulfillmentMethodState(method);
+    try {
+      localStorage.setItem(FULFILLMENT_STORAGE_KEY, method);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const { data: items = [], refetch: refetchItems } = trpc.cart.items.useQuery(undefined, {
     enabled: !!hasSession,
@@ -257,6 +281,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       count,
       subtotal,
       isOpen,
+      fulfillmentMethod,
+      setFulfillmentMethod,
       openCart,
       closeCart,
       addItem,
@@ -265,7 +291,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       refreshCart,
       isAdding,
     }),
-    [items, count, subtotal, isOpen, openCart, closeCart, addItem, updateQuantity, removeItem, refreshCart, isAdding]
+    [items, count, subtotal, isOpen, fulfillmentMethod, setFulfillmentMethod, openCart, closeCart, addItem, updateQuantity, removeItem, refreshCart, isAdding]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

@@ -483,38 +483,24 @@
     font-family: "Cormorant Garamond", "Cairo", Georgia, serif;
   }
 
-  /* Outer Dark Studio Viewport Backdrop (Full-Bleed on Phone AND Full-Screen on Desktop!) */
+  /* Outer Dark Studio Viewport Backdrop (Full-Bleed Fixed Cinema Canvas on Phone & Desktop) */
   .basalt-photo-viewport {
-    background-color: #050507;
-    overscroll-behavior-y: contain;
-  }
-
-  /* Portrait Phone Stage (768x1376) — 0px Hotspot Drift on Mobile/Portrait */
-  .basalt-photo-stage-portrait {
-    position: relative;
-    isolation: isolate;
-    container-type: inline-size;
-    width: min(100%, 480px);
-    aspect-ratio: 768 / 1376;
-    background-color: #060608;
-    overflow: clip;
+    background-color: #040406;
+    overscroll-behavior: none;
+    touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
   }
 
-  /* Full-Screen Edge-to-Edge Widescreen Desktop Stage (1376x768) — Fills Entire Monitor with 0px Drift! */
-  .basalt-photo-stage-desktop {
+  /* Single Continuous GPU Camera Layer (Animates ONLY translate3d + scale at 60/120fps) */
+  .basalt-camera-layer {
     position: relative;
     isolation: isolate;
-    container-type: inline-size;
-    aspect-ratio: 1376 / 768;
-    width: min(max(100%, calc(100dvh * 1376 / 768)), calc(100% * 1.22));
-    height: auto;
-    flex-shrink: 0;
+    transform-origin: 50% 50%;
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
     background-color: #050507;
-    overflow: clip;
-    user-select: none;
-    -webkit-user-select: none;
   }
 
   /* Frosted Obsidian Glass Header Capsule ("Collection • Bag 0") */
@@ -536,12 +522,12 @@
     background: transparent;
     cursor: pointer;
     border-radius: 4px;
-    transition: background-color 220ms ease, box-shadow 220ms ease;
+    transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1), background-color 240ms ease;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .basalt-niche-hotspot:hover {
-    background: rgba(255, 255, 255, 0.028);
-    box-shadow: inset 0 0 0 1px rgba(255, 240, 214, 0.16);
+    background: rgba(255, 255, 255, 0.025);
   }
 
   .basalt-niche-hotspot:focus-visible {
@@ -551,21 +537,22 @@
 
   /* Dead-Center Separated Backwall Depth Shadow + Real Product Cutout Seated on the Carved Shelf */
   .basalt-product-depth-shadow {
-    filter: brightness(0) blur(8px);
-    opacity: 0.72;
-    transform: translate(0%, -3.2%) scale(1.06);
+    filter: brightness(0) blur(6px);
+    opacity: 0.68;
+    transform: translate3d(0%, -3%, 0) scale(1.05);
     pointer-events: none;
   }
 
   .basalt-product-cutout-img {
-    filter: brightness(0.95) contrast(1.05) drop-shadow(0 8px 10px rgba(0, 0, 0, 0.94)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+    filter: brightness(0.96) contrast(1.04) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.88));
+    transform: translateZ(0);
   }
 
   /* Subtle Glossy Honed-Stone Shelf Bounce Reflection Directly Beneath the Product Base */
   .basalt-shelf-reflection {
-    -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.52) 0%, rgba(0, 0, 0, 0.14) 48%, transparent 100%);
-    mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.52) 0%, rgba(0, 0, 0, 0.14) 48%, transparent 100%);
-    filter: blur(2px) brightness(0.7);
+    -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.12) 48%, transparent 100%);
+    mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.12) 48%, transparent 100%);
+    filter: blur(1.5px) brightness(0.68);
   }
 
   /* Seamless Optical Feather Mask (Used ONLY as fallback for CORS-blocked opaque external URLs) */
@@ -582,20 +569,7 @@
         transparent 100%);
   }
 
-  /* Blurred Photographic Rock Backdrop for the Zoom Detail View */
-  .basalt-detail-backdrop {
-    background: url("/textures/basalt-empty-wall.jpg") center / cover no-repeat;
-    filter: blur(18px) brightness(0.22);
-    transform: scale(1.1);
-  }
-
-  @media (min-width: 768px) {
-    .basalt-detail-backdrop {
-      background-image: url("/textures/basalt-empty-wall-desktop.jpg");
-    }
-  }
-
-  /* Luxury Slide-Over Collection Drawer Panel (Matches User's Reference Panel) */
+  /* Luxury Slide-Over Collection Drawer Panel */
   .basalt-collection-panel {
     background:
       radial-gradient(circle at 82% 16%, rgba(212, 165, 114, 0.2), transparent 46%),

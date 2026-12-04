@@ -13,6 +13,7 @@ import {
   Upload,
   Receipt,
   Truck,
+  Store,
 } from "lucide-react";
 import { Link } from "wouter";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -74,7 +75,8 @@ const paymentMethods: {
 export default function Checkout() {
   const { user } = useAuth();
   const utils = trpc.useUtils();
-  const { items, subtotal, refreshCart } = useCart();
+  const { items, subtotal, refreshCart, fulfillmentMethod, setFulfillmentMethod } = useCart();
+  const isStorePickup = fulfillmentMethod === "pickup";
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [orderPlaced, setOrderPlaced] = useState(false);
@@ -199,7 +201,7 @@ export default function Checkout() {
   const netSubtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
   const cityShippingFee = getShippingFeeForCity(shipping.city, zoneFees);
   const deliveryEta = getGovernorateEta(shipping.city);
-  const shippingCost = netSubtotalAfterDiscount >= freeShippingThreshold ? 0 : cityShippingFee;
+  const shippingCost = isStorePickup || netSubtotalAfterDiscount >= freeShippingThreshold ? 0 : cityShippingFee;
   const total = Math.max(0, netSubtotalAfterDiscount + shippingCost);
 
   const uploadReceiptMutation = trpc.orders.uploadReceipt.useMutation({
@@ -355,7 +357,13 @@ export default function Checkout() {
                 تم تأكيد طلبك بنجاح!
               </h1>
               <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                {paymentMethod === "cod"
+                {isStorePickup
+                  ? paymentMethod === "cod"
+                    ? "وصلنا طلبك وهنجهّزه لك للاستلام من الستور (بدون أي مصاريف شحن) وهنتواصل معاك قريباً."
+                    : paymentMethod === "instapay"
+                    ? "تفضّل حوّل المبلغ على إنستاباي وهنجهّز طلبك للاستلام من الستور فور تأكيد التحويل."
+                    : "تفضّل حوّل المبلغ على فودافون كاش وهنجهّز طلبك للاستلام من الستور فور تأكيد التحويل."
+                  : paymentMethod === "cod"
                   ? "وصلنا طلبك وهنتواصل معاك قريباً لتأكيد موعد التوصيل."
                   : paymentMethod === "instapay"
                   ? "تفضّل حوّل المبلغ على إنستاباي وهنأكد طلبك فور استلام التحويل."
@@ -448,8 +456,12 @@ export default function Checkout() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!shipping.name.trim() || !shipping.phone.trim() || !shipping.city.trim() || !shipping.address.trim()) {
-      toast.error("يرجى ملء جميع الحقول المطلوبة");
+    if (!shipping.name.trim() || !shipping.phone.trim()) {
+      toast.error("يرجى كتابة الاسم الكامل ورقم الموبايل");
+      return;
+    }
+    if (!isStorePickup && (!shipping.city.trim() || !shipping.address.trim())) {
+      toast.error("يرجى اختيار المحافظة وكتابة العنوان بالتفصيل للشحن");
       return;
     }
     if (
@@ -463,12 +475,13 @@ export default function Checkout() {
 
     setIsPlacingOrder(true);
     createOrderMutation.mutate({
+      fulfillmentMethod,
       shipping: {
         name: shipping.name.trim(),
         phone: shipping.phone.trim(),
-        city: shipping.city.trim(),
-        address: shipping.address.trim(),
-        zip: shipping.zip.trim() || undefined,
+        city: isStorePickup ? "استلام من الستور" : shipping.city.trim(),
+        address: isStorePickup ? "شراء واستلام مباشر من الستور" : shipping.address.trim(),
+        zip: isStorePickup ? undefined : shipping.zip.trim() || undefined,
         notes: shipping.notes.trim() || undefined,
       },
       total,
@@ -519,11 +532,76 @@ export default function Checkout() {
 
           <div className="grid grid-cols-1 gap-7 lg:grid-cols-[1fr_400px]">
             <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Shipping Info */}
+              {/* Shipping / Store Pickup Info */}
               <div className="luxury-card rounded-2xl p-5 sm:p-6">
                 <h2 className="mb-4 font-serif text-lg font-extrabold text-primary">
-                  1. بيانات الشحن والتوصيل
+                  1. طريقة الاستلام وبيانات التواصل
                 </h2>
+
+                {/* Delivery vs Store Pickup Switcher */}
+                <div className="mb-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setFulfillmentMethod("delivery")}
+                    className={`flex items-center gap-3 rounded-2xl border p-3.5 text-right transition-all ${
+                      !isStorePickup
+                        ? "border-primary bg-primary/10 shadow-[0_0_20px_rgba(242,202,80,0.14)]"
+                        : "border-primary/15 bg-background/50 hover:border-primary/40"
+                    }`}
+                  >
+                    <div
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
+                        !isStorePickup ? "gold-gradient" : "bg-secondary text-muted-foreground"
+                      }`}
+                    >
+                      <Truck className="size-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-extrabold">شحن وتوصيل للمنزل</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {netSubtotalAfterDiscount >= freeShippingThreshold
+                          ? "شحن مجاني لطلبك ✨"
+                          : `حسب المحافظة (${formatEgp(cityShippingFee)})`}
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setFulfillmentMethod("pickup")}
+                    className={`flex items-center gap-3 rounded-2xl border p-3.5 text-right transition-all ${
+                      isStorePickup
+                        ? "border-emerald-500 bg-emerald-500/12 shadow-[0_0_20px_rgba(16,185,129,0.16)]"
+                        : "border-primary/15 bg-background/50 hover:border-emerald-500/40"
+                    }`}
+                  >
+                    <div
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
+                        isStorePickup
+                          ? "bg-emerald-500 text-white"
+                          : "bg-secondary text-muted-foreground"
+                      }`}
+                    >
+                      <Store className="size-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-extrabold">شراء / استلام من الستور</p>
+                      <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        بدون مصاريف شحن (0 ج.م)
+                      </p>
+                    </div>
+                  </button>
+                </div>
+
+                {isStorePickup && (
+                  <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+                    <Store className="size-4 shrink-0 text-emerald-500" />
+                    <span>
+                      تم إلغاء مصاريف الشحن تلقائياً — اكتب اسمك ورقم موبايلك فقط وهنجهّز طلبك للاستلام المباشر من الستور.
+                    </span>
+                  </div>
+                )}
+
                 <div className="space-y-4">
                   <div>
                     <label className="mb-1.5 block text-xs font-bold text-foreground">
@@ -551,66 +629,74 @@ export default function Checkout() {
                       dir="ltr"
                     />
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="mb-1.5 block text-xs font-bold text-foreground">
-                        المحافظة <span className="text-destructive">*</span>
-                      </label>
-                      <Select
-                        value={shipping.city}
-                        onValueChange={(value) => setShipping({ ...shipping, city: value })}
-                      >
-                        <SelectTrigger className="h-11 rounded-xl bg-background/60">
-                          <SelectValue placeholder="اختار المحافظة" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {EGYPT_GOVERNORATES.map((gov) => {
-                            const fee = getShippingFeeForCity(gov.name, zoneFees);
-                            return (
-                              <SelectItem key={gov.name} value={gov.name}>
-                                {gov.name} — {subtotal >= freeShippingThreshold ? "شحن مجاني" : `${fee} ج.م`} ({gov.eta})
-                              </SelectItem>
-                            );
-                          })}
-                        </SelectContent>
-                      </Select>
-                      <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
-                        <Truck className="size-3 text-primary" />
-                        <span>التوصيل المتوقع لـ {shipping.city}: {deliveryEta}</span>
-                      </p>
-                    </div>
-                    <div>
-                      <label className="mb-1.5 block text-xs font-bold text-foreground">
-                        الرمز البريدي (اختياري)
-                      </label>
-                      <Input
-                        value={shipping.zip}
-                        onChange={(e) => setShipping({ ...shipping, zip: e.target.value })}
-                        placeholder="الرمز البريدي"
-                        className="h-11 rounded-xl bg-background/60"
-                      />
-                    </div>
-                  </div>
+                  {!isStorePickup && (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="mb-1.5 block text-xs font-bold text-foreground">
+                            المحافظة <span className="text-destructive">*</span>
+                          </label>
+                          <Select
+                            value={shipping.city}
+                            onValueChange={(value) => setShipping({ ...shipping, city: value })}
+                          >
+                            <SelectTrigger className="h-11 rounded-xl bg-background/60">
+                              <SelectValue placeholder="اختار المحافظة" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {EGYPT_GOVERNORATES.map((gov) => {
+                                const fee = getShippingFeeForCity(gov.name, zoneFees);
+                                return (
+                                  <SelectItem key={gov.name} value={gov.name}>
+                                    {gov.name} — {subtotal >= freeShippingThreshold ? "شحن مجاني" : `${fee} ج.م`} ({gov.eta})
+                                  </SelectItem>
+                                );
+                              })}
+                            </SelectContent>
+                          </Select>
+                          <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <Truck className="size-3 text-primary" />
+                            <span>التوصيل المتوقع لـ {shipping.city}: {deliveryEta}</span>
+                          </p>
+                        </div>
+                        <div>
+                          <label className="mb-1.5 block text-xs font-bold text-foreground">
+                            الرمز البريدي (اختياري)
+                          </label>
+                          <Input
+                            value={shipping.zip}
+                            onChange={(e) => setShipping({ ...shipping, zip: e.target.value })}
+                            placeholder="الرمز البريدي"
+                            className="h-11 rounded-xl bg-background/60"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="mb-1.5 block text-xs font-bold text-foreground">
+                          العنوان بالتفصيل <span className="text-destructive">*</span>
+                        </label>
+                        <Input
+                          value={shipping.address}
+                          onChange={(e) => setShipping({ ...shipping, address: e.target.value })}
+                          placeholder="الشارع، رقم العمارة، الدور، الشقة"
+                          className="h-11 rounded-xl bg-background/60"
+                          required
+                        />
+                      </div>
+                    </>
+                  )}
                   <div>
                     <label className="mb-1.5 block text-xs font-bold text-foreground">
-                      العنوان بالتفصيل <span className="text-destructive">*</span>
-                    </label>
-                    <Input
-                      value={shipping.address}
-                      onChange={(e) => setShipping({ ...shipping, address: e.target.value })}
-                      placeholder="الشارع، رقم العمارة، الدور، الشقة"
-                      className="h-11 rounded-xl bg-background/60"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-bold text-foreground">
-                      ملاحظات إضافية
+                      {isStorePickup ? "ملاحظات / موعد الاستلام (اختياري)" : "ملاحظات إضافية"}
                     </label>
                     <Input
                       value={shipping.notes}
                       onChange={(e) => setShipping({ ...shipping, notes: e.target.value })}
-                      placeholder="مواعيد التوصيل المناسبة أو أي تعليمات خاصة"
+                      placeholder={
+                        isStorePickup
+                          ? "مثال: هاجي أستلم النهاردة الساعة 7 مساءً"
+                          : "مواعيد التوصيل المناسبة أو أي تعليمات خاصة"
+                      }
                       className="h-11 rounded-xl bg-background/60"
                     />
                   </div>
@@ -649,8 +735,16 @@ export default function Checkout() {
                             <Icon className="size-5" />
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="font-bold text-sm">{method.label}</p>
-                            <p className="text-xs text-muted-foreground">{method.description}</p>
+                            <p className="font-bold text-sm">
+                              {method.value === "cod" && isStorePickup
+                                ? "الدفع نقداً في الستور"
+                                : method.label}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {method.value === "cod" && isStorePickup
+                                ? "ادفع كاش عند استلام طلبك مباشرة من الستور"
+                                : method.description}
+                            </p>
                           </div>
                           <div
                             className={`flex size-5 items-center justify-center rounded-full border-2 ${
@@ -859,9 +953,15 @@ export default function Checkout() {
                   <span className="tabular-price font-semibold">{formatEgp(subtotal)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">الشحن</span>
-                  <span className="tabular-price font-semibold text-primary">
-                    {shippingCost === 0 ? "مجاناً" : formatEgp(shippingCost)}
+                  <span className="text-muted-foreground">
+                    {isStorePickup ? "استلام من الستور" : "الشحن"}
+                  </span>
+                  <span className={`tabular-price font-semibold ${isStorePickup ? "text-emerald-500" : "text-primary"}`}>
+                    {isStorePickup
+                      ? "بدون شحن (0 ج.م)"
+                      : shippingCost === 0
+                      ? "مجاناً"
+                      : formatEgp(shippingCost)}
                   </span>
                 </div>
                 {discountAmount > 0 && (

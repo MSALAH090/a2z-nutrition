@@ -44,6 +44,7 @@ import {
   getProductReviews, getAllReviewsForAdmin, createProductReview, toggleReviewApproval, deleteProductReview,
   getCustomersSummary, upsertCustomerCrmNote, isCustomerPhoneBlocked,
   getSuppliers, createSupplier, recordSupplierPayment, getPurchaseInvoices, createPurchaseInvoice, getProductBatches, deleteProductBatch,
+  getPersonalLedgerState, savePersonalLedgerState,
   type HistoricalItemCostMap,
 } from "./db";
 import { storagePut } from "./storage";
@@ -56,6 +57,11 @@ import {
 } from "./_core/aiProductStudio";
 import { researchEgyptMarketPrices } from "./_core/aiMarketPriceRadar";
 import { generateReadyAdPackage } from "./_core/aiAdCreativeFactory";
+import { runPersonalLedgerChat } from "./_core/personalLedgerAi";
+import {
+  computePersonalLedgerSummary,
+  sanitizePersonalLedgerState,
+} from "@shared/personalLedger";
 import {
   buildDailyExecutiveBriefing,
   compileAiProposal,
@@ -513,11 +519,12 @@ export const appRouter = router({
 
     create: protectedProcedure
       .input(z.object({
+        fulfillmentMethod: z.enum(["delivery", "pickup"]).default("delivery"),
         shipping: z.object({
           name: z.string().trim().min(1).max(120),
           phone: z.string().trim().min(6).max(30),
-          city: z.string().trim().min(1).max(80),
-          address: z.string().trim().min(1).max(300),
+          city: z.string().trim().max(80).default(""),
+          address: z.string().trim().max(300).default(""),
           zip: z.string().trim().max(20).optional(),
           notes: z.string().trim().max(500).optional(),
         }),
@@ -558,6 +565,20 @@ export const appRouter = router({
         }
 
         const cleanPhone = normalizeEgyptPhone(input.shipping.phone) || input.shipping.phone.trim();
+        const isStorePickup = input.fulfillmentMethod === "pickup";
+        if (!isStorePickup && (!input.shipping.city.trim() || !input.shipping.address.trim())) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "يرجى تحديد المحافظة والعنوان بالتفصيل للشحن",
+          });
+        }
+        const resolvedShipping = {
+          ...input.shipping,
+          phone: cleanPhone,
+          city: isStorePickup ? "استلام من الستور" : input.shipping.city.trim(),
+          address: isStorePickup ? "شراء واستلام مباشر من الستور" : input.shipping.address.trim(),
+          zip: isStorePickup ? undefined : input.shipping.zip,
+        };
 
         // Server-side authoritative price, pack-multiplier, margin protection & atomic stock reservation
         let verifiedItems = input.items;
@@ -728,17 +749,20 @@ export const appRouter = router({
           }
 
           const netSubtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
-          const zoneFee = getShippingFeeForCity(input.shipping.city, {
-            cairoGiza: shippingFeeCairo,
-            deltaCanal: shippingFeeDelta,
-            upperRedSea: shippingFeeUpper,
-          });
-          // Check free-shipping threshold against post-discount net subtotal
-          const shippingCost = netSubtotalAfterDiscount >= freeShippingThreshold ? 0 : zoneFee;
+          const zoneFee = isStorePickup
+            ? 0
+            : getShippingFeeForCity(resolvedShipping.city, {
+                cairoGiza: shippingFeeCairo,
+                deltaCanal: shippingFeeDelta,
+                upperRedSea: shippingFeeUpper,
+              });
+          // Store pickup ALWAYS has 0 shipping & 0 courier cost; delivery checks free-shipping threshold
+          const shippingCost =
+            isStorePickup || netSubtotalAfterDiscount >= freeShippingThreshold ? 0 : zoneFee;
 
           verifiedSubtotal = subtotal;
           verifiedShippingCost = shippingCost;
-          verifiedActualCourierCost = zoneFee;
+          verifiedActualCourierCost = isStorePickup ? 0 : zoneFee;
           verifiedDiscountAmount = discountAmount;
           verifiedTotal = Math.max(0, netSubtotalAfterDiscount + shippingCost);
           itemCostsSnapshot = costMap;
@@ -801,7 +825,7 @@ export const appRouter = router({
           order = await createOrder(
             ctx.user.id,
             verifiedTotal,
-            { ...input.shipping, phone: cleanPhone },
+            resolvedShipping,
             verifiedItems,
             input.paymentMethod,
             {
@@ -849,12 +873,12 @@ export const appRouter = router({
         // Send notifications to store owner in the background (non-blocking)
         const itemNames = verifiedItems.map(i => `${i.productName} (${i.size} × ${i.quantity})`).join(", ");
         void notifyOwner({
-          title: "طلب جديد من SOLE Nutrition",
-          content: `عميل جديد طلب بمبلغ ${verifiedTotal} ج.م\n` +
-            `الاسم: ${input.shipping.name}\n` +
+          title: isStorePickup ? "طلب استلام من الستور — A2Z Nutrition" : "طلب جديد — A2Z Nutrition",
+          content: `عميل جديد طلب بمبلغ ${verifiedTotal} ج.م${isStorePickup ? " (استلام من الستور — بدون شحن)" : ""}\n` +
+            `الاسم: ${resolvedShipping.name}\n` +
             `الموبايل: ${cleanPhone}\n` +
-            `العنوان: ${input.shipping.address}، ${input.shipping.city}\n` +
-            `طريقة الدفع: ${input.paymentMethod === 'instapay' ? 'إنستاباي' : input.paymentMethod === 'vodafone_cash' ? 'فودافون كاش' : 'الدفع عند الاستلام'}\n` +
+            `العنوان: ${resolvedShipping.address}، ${resolvedShipping.city}\n` +
+            `طريقة الدفع: ${input.paymentMethod === 'instapay' ? 'إنستاباي' : input.paymentMethod === 'vodafone_cash' ? 'فودافون كاش' : isStorePickup ? 'الدفع نقداً في الستور' : 'الدفع عند الاستلام'}\n` +
             (input.paymentReference ? `مرجع التحويل: ${input.paymentReference}\n` : "") +
             (input.paymentReceiptUrl ? `إيصال التحويل: مرفق مع الطلب\n` : "") +
             `المنتجات: ${itemNames}`,
@@ -865,10 +889,10 @@ export const appRouter = router({
         if (!process.env.VITEST) {
           void sendTelegramOrderAlert({
             orderId: order.id,
-            customerName: input.shipping.name,
+            customerName: resolvedShipping.name,
             phone: cleanPhone,
-            city: input.shipping.city,
-            address: input.shipping.address,
+            city: resolvedShipping.city,
+            address: resolvedShipping.address,
             paymentMethod: input.paymentMethod,
             paymentReference: input.paymentReference || null,
             hasReceipt: Boolean(input.paymentReceiptUrl),
@@ -2081,6 +2105,48 @@ export const appRouter = router({
             message: err?.message || "تعذر توليد حزمة الإعلان حالياً — جرب مرة أخرى",
           });
         }
+      }),
+
+    // ============ Isolated Personal Capital & Stock Ledger (الدفتر الشخصي) ============
+    getPersonalLedger: adminProcedure.query(async () => {
+      const state = await getPersonalLedgerState();
+      return {
+        state,
+        summary: computePersonalLedgerSummary(state),
+      };
+    }),
+
+    savePersonalLedger: adminProcedure
+      .input(
+        z.object({
+          state: z.record(z.string(), z.unknown()),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const clean = sanitizePersonalLedgerState(input.state);
+        const saved = await savePersonalLedgerState(clean);
+        return {
+          state: saved,
+          summary: computePersonalLedgerSummary(saved),
+        };
+      }),
+
+    personalLedgerChat: adminProcedure
+      .input(
+        z.object({
+          message: z.string().trim().min(1, "اكتب رسالتك للدفتر").max(4000),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const current = await getPersonalLedgerState();
+        const result = await runPersonalLedgerChat(input.message, current);
+        const saved = await savePersonalLedgerState(result.state);
+        return {
+          state: saved,
+          summary: computePersonalLedgerSummary(saved),
+          reply: result.reply,
+          appliedSummary: result.appliedSummary,
+        };
       }),
   }),
 

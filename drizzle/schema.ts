@@ -339,3 +339,13 @@ export const customerPasswordResets = mysqlTable("customer_password_resets", {
   expiresAt: timestamp("expiresAt").notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
+
+/**
+ * Isolated Personal Capital & Stock Ledger (الدفتر الشخصي).
+ * Completely independent from storefront products, orders, inventory, and accounting.
+ */
+export const personalLedger = mysqlTable("personal_ledger", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  stateJson: longtext("stateJson").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});

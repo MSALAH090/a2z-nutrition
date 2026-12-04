@@ -1,6 +1,6 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Minus, Plus, ShoppingBag, Trash2, ArrowLeft, Truck, Sparkles } from "lucide-react";
+import { Minus, Plus, ShoppingBag, Trash2, ArrowLeft, Truck, Sparkles, Store } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 import { formatEgp } from "@/components/ProductCard";
 import { trpc } from "@/lib/trpc";
@@ -9,7 +9,16 @@ import { getPackUnitPrice, getPackUnits } from "@shared/packPricing";
 import { Link } from "wouter";
 
 export function CartSheet() {
-  const { items, isOpen, closeCart, subtotal, updateQuantity, removeItem } = useCart();
+  const {
+    items,
+    isOpen,
+    closeCart,
+    subtotal,
+    updateQuantity,
+    removeItem,
+    fulfillmentMethod,
+    setFulfillmentMethod,
+  } = useCart();
   const { data: allProducts = [] } = trpc.products.all.useQuery(undefined, {
     refetchOnWindowFocus: false,
     staleTime: 60_000,
@@ -23,9 +32,10 @@ export function CartSheet() {
     allProducts.map((p) => [p.id, typeof p.stock === "number" ? p.stock : 10])
   );
 
+  const isStorePickup = fulfillmentMethod === "pickup";
   const freeShippingThreshold = storeConfig?.freeShippingThreshold ?? 500;
   const shippingFee = storeConfig?.shippingFee ?? 50;
-  const shipping = subtotal >= freeShippingThreshold ? 0 : shippingFee;
+  const shipping = isStorePickup || subtotal >= freeShippingThreshold ? 0 : shippingFee;
   const total = subtotal + shipping;
   const remainingForFree = Math.max(0, freeShippingThreshold - subtotal);
   const progressPct = Math.min(100, Math.round((subtotal / Math.max(1, freeShippingThreshold)) * 100));
@@ -65,27 +75,66 @@ export function CartSheet() {
           </div>
         ) : (
           <>
-            {/* Free Shipping Progress Meter */}
-            <div className="border-b border-primary/15 bg-background/60 px-5 py-3">
-              <div className="mb-1.5 flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5 font-semibold text-foreground">
-                  <Truck className="size-3.5 text-primary" />
-                  {remainingForFree === 0 ? (
-                    <span className="text-primary">مبروك! حصلت على شحن مجاني ذهبي ✨</span>
-                  ) : (
-                    <span>
-                      باقي <strong className="text-primary tabular-price">{formatEgp(remainingForFree)}</strong> على الشحن المجاني
+            {/* Delivery vs Store Pickup Selector */}
+            <div className="border-b border-primary/15 bg-background/70 px-5 py-3 space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFulfillmentMethod("delivery")}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
+                    !isStorePickup
+                      ? "border-primary bg-primary/15 text-primary shadow-[0_0_12px_rgba(242,202,80,0.16)]"
+                      : "border-border/70 bg-card/60 text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                  }`}
+                >
+                  <Truck className="size-3.5 shrink-0" />
+                  <span>شحن للمنزل</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFulfillmentMethod("pickup")}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
+                    isStorePickup
+                      ? "border-emerald-500 bg-emerald-500/15 text-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.18)]"
+                      : "border-border/70 bg-card/60 text-muted-foreground hover:border-emerald-500/40 hover:text-foreground"
+                  }`}
+                >
+                  <Store className="size-3.5 shrink-0" />
+                  <span>شراء من الستور</span>
+                </button>
+              </div>
+
+              {isStorePickup ? (
+                <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-600 dark:text-emerald-400">
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    <Store className="size-3.5 shrink-0" />
+                    استلام مباشر من الستور بدون أي مصاريف شحن ✨
+                  </span>
+                  <span className="font-extrabold">0 ج.م</span>
+                </div>
+              ) : (
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5 font-semibold text-foreground">
+                      <Truck className="size-3.5 text-primary" />
+                      {remainingForFree === 0 ? (
+                        <span className="text-primary">مبروك! حصلت على شحن مجاني ذهبي ✨</span>
+                      ) : (
+                        <span>
+                          باقي <strong className="text-primary tabular-price">{formatEgp(remainingForFree)}</strong> على الشحن المجاني
+                        </span>
+                      )}
                     </span>
-                  )}
-                </span>
-                <span className="tabular-price font-bold text-primary">{progressPct}%</span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
-                <div
-                  className="gold-gradient h-full rounded-full transition-all duration-300"
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
+                    <span className="tabular-price font-bold text-primary">{progressPct}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                    <div
+                      className="gold-gradient h-full rounded-full transition-all duration-300"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Items List */}
@@ -182,10 +231,18 @@ export function CartSheet() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
-                    {shipping === 0 ? "الشحن" : "الشحن (حسب المحافظة)"}
+                    {isStorePickup
+                      ? "الاستلام من الستور"
+                      : shipping === 0
+                      ? "الشحن"
+                      : "الشحن (حسب المحافظة)"}
                   </span>
-                  <span className="tabular-price font-semibold text-primary">
-                    {shipping === 0 ? "مجاناً" : `ابتداءً من ${formatEgp(shipping)}`}
+                  <span className={`tabular-price font-semibold ${isStorePickup ? "text-emerald-500" : "text-primary"}`}>
+                    {isStorePickup
+                      ? "بدون شحن (0 ج.م)"
+                      : shipping === 0
+                      ? "مجاناً"
+                      : `ابتداءً من ${formatEgp(shipping)}`}
                   </span>
                 </div>
                 <div className="flex justify-between border-t border-primary/15 pt-2.5 text-base font-extrabold">
